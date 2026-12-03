@@ -1,5 +1,7 @@
 # KoringaApp - Sistema de Gestão para CT Koringa Fight Team
 
+🌐 **Produção:** https://ct-koringa.netlify.app — deploy automático a cada push na branch `main`.
+
 O **KoringaApp** é um sistema de gestão completo desenvolvido para o Centro de Treinamento Koringa Fight Team. Ele foi projetado para gerenciar alunos, mensalidades, presenças, vendas na loja e todo o controle financeiro do CT.
 
 ## 🚀 Funcionalidades
