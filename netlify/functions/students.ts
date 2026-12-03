@@ -39,6 +39,7 @@ export const handler: Handler = async (event) => {
           modalidades,
           foto,
           (contrato_url IS NOT NULL)  AS "temContrato",
+          consentimento_facial        AS "consentimentoFacial",
           contrato_nome               AS "contratoNome"
         FROM students
         ORDER BY nome ASC
@@ -62,6 +63,7 @@ export const handler: Handler = async (event) => {
         foto?: string | null;
         contratoUrl?: string | null;
         contratoNome?: string | null;
+        consentimentoFacial?: boolean;
       };
 
       if (!s.id || !String(s.nome ?? '').trim()) {
@@ -69,18 +71,19 @@ export const handler: Handler = async (event) => {
       }
       // Se o contrato não veio no corpo, mantém o que já está salvo
       const keepContract = !('contratoUrl' in s);
+      const hasConsentField = typeof s.consentimentoFacial === 'boolean';
 
       await sql`
         INSERT INTO students
           (id, nome, telefone, data_cadastro, plano, valor_mensalidade,
            dia_vencimento, data_ultimo_pagamento, status, modalidades,
-           foto, contrato_url, contrato_nome, updated_at)
+           foto, contrato_url, contrato_nome, consentimento_facial, updated_at)
         VALUES (
           ${s.id}, ${s.nome}, ${s.telefone}, ${s.dataCadastro},
           ${s.plano}, ${s.valorMensalidade}, ${s.diaVencimento},
           ${s.dataUltimoPagamento ?? null}, ${s.status},
           ${s.modalidades}, ${s.foto ?? null}, ${s.contratoUrl ?? null},
-          ${s.contratoNome ?? null}, NOW()
+          ${s.contratoNome ?? null}, ${s.consentimentoFacial ?? false}, NOW()
         )
         ON CONFLICT (id) DO UPDATE SET
           nome                  = EXCLUDED.nome,
@@ -95,6 +98,7 @@ export const handler: Handler = async (event) => {
           foto                  = EXCLUDED.foto,
           contrato_url          = CASE WHEN ${keepContract} THEN students.contrato_url ELSE EXCLUDED.contrato_url END,
           contrato_nome         = CASE WHEN ${keepContract} THEN students.contrato_nome ELSE EXCLUDED.contrato_nome END,
+          consentimento_facial  = CASE WHEN ${hasConsentField} THEN EXCLUDED.consentimento_facial ELSE students.consentimento_facial END,
           updated_at            = NOW()
       `;
 

@@ -20,6 +20,7 @@ export interface Student {
   contratoUrl?: string | null;     // Documento Base64 (PDF/imagem) ou link do contrato
   contratoNome?: string | null;    // Nome do arquivo do contrato (ex: "contrato.pdf")
   temContrato?: boolean;           // A listagem não traz o arquivo, só indica se existe
+  consentimentoFacial?: boolean;   // LGPD: autorizou reconhecimento facial para presença
 }
 
 export interface Attendance {
@@ -28,6 +29,8 @@ export interface Attendance {
   studentNome: string;
   data: string; // YYYY-MM-DD
   hora: string; // HH:MM
+  aula?: string | null;            // Turma/aula (ex: "Muay Thai 19:00")
+  metodo?: 'manual' | 'foto';      // Como a presença foi registrada
 }
 
 export interface Product {

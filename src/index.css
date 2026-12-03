@@ -701,3 +701,25 @@ select.form-control {
     grid-template-columns: 1fr;
   }
 }
+
+/* Consentimento LGPD (cadastro de aluno) */
+.consent-check {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin-top: 14px;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: var(--text-secondary, #a0a0b8);
+  cursor: pointer;
+}
+.consent-check input {
+  margin-top: 3px;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  accent-color: #8b5cf6;
+}
+.consent-check strong {
+  color: var(--text-primary, #fff);
+}

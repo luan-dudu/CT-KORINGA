@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { getStudents, getAttendance, addAttendance } from '../db/api';
 import { getLocalDateString, type Student, type Attendance } from '../db/localDb';
+import { FaceCheckinCard } from '../components/FaceCheckinCard';
 
 interface PresencaProps {
   showToast: (message: string, isError?: boolean) => void;
@@ -74,6 +75,8 @@ export const Presenca: React.FC<PresencaProps> = ({ showToast, triggerRefresh, o
         <p className="section-subtitle">Frequência diária dos alunos e histórico individual de treinos</p>
       </div>
 
+      <FaceCheckinCard students={students} showToast={showToast} onDone={onRefresh} />
+
       <div className="layout-split">
         {/* Lado Esquerdo: Presença Diária */}
         <div className="left-column">
@@ -123,6 +126,7 @@ export const Presenca: React.FC<PresencaProps> = ({ showToast, triggerRefresh, o
                       <th>Matrícula</th>
                       <th>Aluno</th>
                       <th>Hora Check-in</th>
+                      <th>Aula</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -132,6 +136,10 @@ export const Presenca: React.FC<PresencaProps> = ({ showToast, triggerRefresh, o
                         <td><strong>{att.studentNome}</strong></td>
                         <td>
                           <span className="time-badge">{att.hora}</span>
+                        </td>
+                        <td>
+                          {att.aula || '—'}
+                          {att.metodo === 'foto' && <span title="Registrado pela foto da turma"> 📸</span>}
                         </td>
                       </tr>
                     ))}
@@ -192,7 +200,7 @@ export const Presenca: React.FC<PresencaProps> = ({ showToast, triggerRefresh, o
                         {studentMonthlyAttendance.map(att => (
                           <li key={att.id} className="history-item">
                             <span className="h-date">{att.data.split('-').reverse().join('/')}</span>
-                            <span className="h-time">Horário: {att.hora}</span>
+                            <span className="h-time">Horário: {att.hora}{att.aula ? ` · ${att.aula}` : ''}</span>
                           </li>
                         ))}
                       </ul>

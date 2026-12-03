@@ -37,6 +37,7 @@ export const Alunos: React.FC<AlunosProps> = ({ showToast, triggerRefresh, onRef
   const [formStatus, setFormStatus] = useState<'Ativo' | 'Inativo'>('Ativo');
   const [formModalidades, setFormModalidades] = useState<string[]>([]);
   const [formFoto, setFormFoto] = useState<string | null>(null);
+  const [formConsentimento, setFormConsentimento] = useState(false);
   const [formContratoUrl, setFormContratoUrl] = useState<string | null>(null);
   const [formContratoNome, setFormContratoNome] = useState<string | null>(null);
   // true quando o contrato foi trocado/removido no formulário (só então é reenviado ao servidor)
@@ -121,6 +122,7 @@ export const Alunos: React.FC<AlunosProps> = ({ showToast, triggerRefresh, onRef
     setFormStatus('Ativo');
     setFormModalidades([]);
     setFormFoto(null);
+    setFormConsentimento(false);
     setFormContratoUrl(null);
     setFormContratoNome(null);
     setContratoAlterado(false);
@@ -139,6 +141,7 @@ export const Alunos: React.FC<AlunosProps> = ({ showToast, triggerRefresh, onRef
     setFormStatus(student.status === 'Inativo' ? 'Inativo' : 'Ativo');
     setFormModalidades(student.modalidades || []);
     setFormFoto(student.foto || null);
+    setFormConsentimento(!!student.consentimentoFacial);
     setFormContratoUrl(null);
     setFormContratoNome(student.contratoNome || null);
     setContratoAlterado(false);
@@ -241,6 +244,7 @@ export const Alunos: React.FC<AlunosProps> = ({ showToast, triggerRefresh, onRef
       status: formStatus === 'Inativo' ? 'Inativo' : 'Ativo',
       modalidades: formModalidades,
       foto: formFoto,
+      consentimentoFacial: formConsentimento,
       // Só envia o contrato se ele mudou (evita reenviar arquivos pesados a cada edição)
       ...(contratoAlterado || !editingStudent
         ? { contratoUrl: formContratoUrl, contratoNome: formContratoUrl ? formContratoNome : null }
@@ -628,6 +632,18 @@ export const Alunos: React.FC<AlunosProps> = ({ showToast, triggerRefresh, onRef
                   </button>
                 )}
               </div>
+
+              <label className="consent-check">
+                <input
+                  type="checkbox"
+                  checked={formConsentimento}
+                  onChange={(e) => setFormConsentimento(e.target.checked)}
+                />
+                <span>
+                  <strong>Autoriza reconhecimento facial</strong> para registro de presença pela foto da turma
+                  (LGPD — dado biométrico; o aluno pode revogar a qualquer momento).
+                </span>
+              </label>
 
               {/* Input file invisível para foto */}
               <input

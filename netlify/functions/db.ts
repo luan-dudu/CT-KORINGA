@@ -50,6 +50,8 @@ async function createTables(): Promise<void> {
   await sql`ALTER TABLE students ADD COLUMN IF NOT EXISTS foto TEXT;`;
   await sql`ALTER TABLE students ADD COLUMN IF NOT EXISTS contrato_url TEXT;`;
   await sql`ALTER TABLE students ADD COLUMN IF NOT EXISTS contrato_nome TEXT;`;
+  // Consentimento LGPD para reconhecimento facial (dado biométrico sensível)
+  await sql`ALTER TABLE students ADD COLUMN IF NOT EXISTS consentimento_facial BOOLEAN NOT NULL DEFAULT FALSE;`;
 
   await sql`
     CREATE TABLE IF NOT EXISTS attendance (
@@ -136,6 +138,20 @@ async function createTables(): Promise<void> {
     )
   `;
   await sql`CREATE INDEX IF NOT EXISTS idx_login_attempts_ip ON login_attempts(ip, created_at);`;
+
+  // Presença por turma/aula e origem do check-in (manual, foto da turma)
+  await sql`ALTER TABLE attendance ADD COLUMN IF NOT EXISTS aula TEXT;`;
+  await sql`ALTER TABLE attendance ADD COLUMN IF NOT EXISTS metodo TEXT NOT NULL DEFAULT 'manual';`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_attendance_student_data ON attendance(student_id, data);`;
+
+  // Configurações gerais do sistema (ex.: chave da IA Gemini)
+  await sql`
+    CREATE TABLE IF NOT EXISTS app_settings (
+      key        TEXT PRIMARY KEY,
+      value      TEXT,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
 }
 
 /** Helper para construir respostas HTTP padronizadas */

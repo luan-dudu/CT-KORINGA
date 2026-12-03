@@ -32,12 +32,18 @@ const Privacidade: React.FC = () => (
       <li>Gerenciar a matrícula, o contrato e o controle de acesso aos treinos (execução de contrato — art. 7º, V).</li>
       <li>Controlar mensalidades, enviar lembretes de vencimento e manter registros financeiros (obrigação legal e legítimo interesse).</li>
       <li>A foto é usada apenas para identificação do aluno no sistema interno — nunca é publicada sem autorização específica.</li>
+      <li>
+        <strong>Reconhecimento facial (opcional):</strong> somente com consentimento específico do aluno (ou responsável),
+        a foto cadastrada é comparada com a foto da turma para registrar presença. Por ser dado biométrico (dado
+        sensível — art. 11 da LGPD), a comparação é feita pelo serviço Google Gemini apenas no momento do check-in;
+        a foto da turma não fica armazenada. O consentimento pode ser revogado a qualquer momento, sem prejuízo da matrícula.
+      </li>
     </ul>
 
     <h3>3. Compartilhamento</h3>
     <p>
       Não vendemos nem cedemos dados. Eles ficam em provedores de tecnologia contratados para operar o sistema
-      (hospedagem Netlify e banco de dados Neon), com acesso restrito à administração do CT por login e senha.
+      (hospedagem Netlify, banco de dados Neon e, para quem autorizou o reconhecimento facial, Google Gemini), com acesso restrito à administração do CT por login e senha.
       Lembretes de cobrança podem ser enviados a um grupo interno da administração no Telegram.
     </p>
 

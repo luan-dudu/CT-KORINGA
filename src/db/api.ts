@@ -119,11 +119,23 @@ export const getAttendance = (): Promise<Attendance[]> =>
   apiFetch<Attendance[]>('attendance');
 
 export const addAttendance = (
-  studentId: string
+  studentId: string,
+  aula?: string
 ): Promise<{ success: boolean; message: string }> =>
   apiFetch<{ success: boolean; message: string }>('attendance', {
     method: 'POST',
-    body: JSON.stringify({ studentId }),
+    body: JSON.stringify({ studentId, aula }),
+  });
+
+/** Registra presença de vários alunos de uma vez (ex.: check-in pela foto da turma) */
+export const addClassAttendance = (
+  studentIds: string[],
+  aula: string,
+  metodo: 'manual' | 'foto'
+): Promise<{ success: boolean; message: string; results: { studentId: string; success: boolean; message: string }[] }> =>
+  apiFetch('attendance', {
+    method: 'POST',
+    body: JSON.stringify({ studentIds, aula, metodo }),
   });
 
 // ─── Produtos ──────────────────────────────────────────────────────────────
@@ -227,3 +239,19 @@ export const instagramAction = (
     method: 'POST',
     body: JSON.stringify({ action, ...data }),
   });
+
+// ─── Configurações (IA Gemini) ─────────────────────────────────────────────
+
+export interface AppSettings {
+  geminiApiKey: string | null;
+  geminiModel: string | null;
+}
+
+export const getSettings = (): Promise<AppSettings> => apiFetch<AppSettings>('settings');
+
+export const saveSettings = async (settings: Partial<AppSettings>): Promise<void> => {
+  await apiFetch<{ success: boolean }>('settings', {
+    method: 'POST',
+    body: JSON.stringify(settings),
+  });
+};
