@@ -318,7 +318,7 @@ export const PublicSite: React.FC<PublicSiteProps> = ({ onOpenAdmin }) => {
             <div className="pub-header-actions">
               <a
                 className="pub-btn pub-btn-neon"
-                href="https://wa.me/message/GPEABUU6M7QJJ1"
+                href="https://wa.me/553591695650"
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={closeMenu}
@@ -417,7 +417,7 @@ export const PublicSite: React.FC<PublicSiteProps> = ({ onOpenAdmin }) => {
           <div className="pub-hero-actions">
             <a
               className="pub-btn pub-btn-neon pub-btn-lg hero-cta-shimmer"
-              href="https://wa.me/message/GPEABUU6M7QJJ1"
+              href="https://wa.me/553591695650"
               target="_blank"
               rel="noopener noreferrer"
             >
@@ -578,7 +578,7 @@ export const PublicSite: React.FC<PublicSiteProps> = ({ onOpenAdmin }) => {
                 <div className="martial-spotlight-actions">
                   <a
                     className="pub-btn pub-btn-neon pub-btn-lg"
-                    href={`https://wa.me/message/GPEABUU6M7QJJ1?text=${encodeURIComponent(activeModality.whatsMsg)}`}
+                    href={`https://wa.me/553591695650?text=${encodeURIComponent(activeModality.whatsMsg)}`}
                     target="_blank"
                     rel="noopener noreferrer"
                     style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}
@@ -683,7 +683,7 @@ export const PublicSite: React.FC<PublicSiteProps> = ({ onOpenAdmin }) => {
                 <div className="mod-fight-card-actions">
                   <a
                     className="pub-btn pub-btn-neon mod-fight-btn-wa"
-                    href={`https://wa.me/message/GPEABUU6M7QJJ1?text=${encodeURIComponent(mod.whatsMsg)}`}
+                    href={`https://wa.me/553591695650?text=${encodeURIComponent(mod.whatsMsg)}`}
                     target="_blank"
                     rel="noopener noreferrer"
                     onClick={(e) => e.stopPropagation()}
@@ -762,7 +762,7 @@ export const PublicSite: React.FC<PublicSiteProps> = ({ onOpenAdmin }) => {
             <div style={{ display: 'flex', gap: '14px', flexWrap: 'wrap' }}>
               <a
                 className="pub-btn pub-btn-neon"
-                href="https://wa.me/message/GPEABUU6M7QJJ1"
+                href="https://wa.me/553591695650"
                 target="_blank"
                 rel="noopener noreferrer"
               >
@@ -793,7 +793,7 @@ export const PublicSite: React.FC<PublicSiteProps> = ({ onOpenAdmin }) => {
           </div>
           <a
             className="pub-btn pub-btn-neon pub-btn-lg"
-            href="https://wa.me/message/GPEABUU6M7QJJ1"
+            href="https://wa.me/553591695650"
             target="_blank"
             rel="noopener noreferrer"
           >
@@ -1023,7 +1023,7 @@ export const PublicSite: React.FC<PublicSiteProps> = ({ onOpenAdmin }) => {
                 <h3>💬 Contato Direto</h3>
                 <ul className="contact-social-list">
                   <li>
-                    <a href="https://wa.me/message/GPEABUU6M7QJJ1" target="_blank" rel="noopener noreferrer">
+                    <a href="https://wa.me/553591695650" target="_blank" rel="noopener noreferrer">
                       <span className="text-neon">WhatsApp:</span> Fale Conosco
                     </a>
                   </li>
@@ -1057,7 +1057,7 @@ export const PublicSite: React.FC<PublicSiteProps> = ({ onOpenAdmin }) => {
             <p>Dê o primeiro passo rumo à sua melhor versão física e mental com a gente.</p>
             <a
               className="pub-btn pub-btn-neon pub-btn-lg"
-              href="https://wa.me/message/GPEABUU6M7QJJ1"
+              href="https://wa.me/553591695650"
               target="_blank"
               rel="noopener noreferrer"
             >
@@ -1116,7 +1116,7 @@ export const PublicSite: React.FC<PublicSiteProps> = ({ onOpenAdmin }) => {
                   Login
                 </a>
               </li>
-              <li><a href="https://wa.me/message/GPEABUU6M7QJJ1" target="_blank" rel="noopener noreferrer">Falar no WhatsApp</a></li>
+              <li><a href="https://wa.me/553591695650" target="_blank" rel="noopener noreferrer">Falar no WhatsApp</a></li>
               <li><a href="https://www.instagram.com/ctkoringafightteam/" target="_blank" rel="noopener noreferrer">Instagram Oficial</a></li>
             </ul>
           </div>
@@ -1140,7 +1140,7 @@ export const PublicSite: React.FC<PublicSiteProps> = ({ onOpenAdmin }) => {
       {/* Botão Flutuante do WhatsApp */}
       <a
         className="pub-wa-float"
-        href="https://wa.me/message/GPEABUU6M7QJJ1"
+        href="https://wa.me/553591695650"
         target="_blank"
         rel="noopener noreferrer"
         aria-label="Falar no WhatsApp"
@@ -1278,7 +1278,7 @@ export const PublicSite: React.FC<PublicSiteProps> = ({ onOpenAdmin }) => {
             <div className="mod-detail-modal-footer">
               <a
                 className="pub-btn pub-btn-neon pub-btn-lg"
-                href={`https://wa.me/message/GPEABUU6M7QJJ1?text=${encodeURIComponent(modalDetailModality.whatsMsg)}`}
+                href={`https://wa.me/553591695650?text=${encodeURIComponent(modalDetailModality.whatsMsg)}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', flex: 1, justifyContent: 'center' }}

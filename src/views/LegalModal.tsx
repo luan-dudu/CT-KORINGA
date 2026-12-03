@@ -9,7 +9,7 @@ interface LegalModalProps {
 }
 
 const UPDATED_AT = '03/12/2026';
-const CONTATO_WHATS = 'https://wa.me/message/GPEABUU6M7QJJ1';
+const CONTATO_WHATS = 'https://wa.me/553591695650';
 
 const Privacidade: React.FC = () => (
   <>
