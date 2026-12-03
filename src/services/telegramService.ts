@@ -7,7 +7,7 @@
  * - Envio de mensagens é sempre direto para api.telegram.org (externo)
  */
 
-import { getTelegramConfig, saveTelegramConfig } from '../db/api';
+import { getTelegramConfig, saveTelegramConfig, apiFetch } from '../db/api';
 
 const TELEGRAM_LAST_NOTIFY_KEY = 'koringa_telegram_last_notify';
 
@@ -96,8 +96,7 @@ export const checkAndNotifyDuePayments = async (): Promise<{
   }>;
 
   try {
-    const res = await fetch('/api/students');
-    students = await res.json();
+    students = await apiFetch<typeof students>('students');
   } catch {
     return { success: false, message: 'Erro ao buscar alunos.', count: 0 };
   }

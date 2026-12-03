@@ -1,8 +1,11 @@
 import type { Handler } from '@netlify/functions';
-import { sql, ensureTables, jsonResponse, parseRequest } from './db';
+import { sql, ensureTables, jsonResponse, parseRequest, requireAuth, todayBR } from './db';
 
 export const handler: Handler = async (event) => {
   if (event.httpMethod === 'OPTIONS') return jsonResponse({});
+
+  const unauthorized = requireAuth(event);
+  if (unauthorized) return unauthorized;
 
   try {
     await ensureTables();
@@ -65,7 +68,7 @@ export const handler: Handler = async (event) => {
       const lucroLiquido =
         agg.receita_mensalidades + agg.receita_vendas + agg.receitas_outras - agg.despesas_totais;
 
-      const today = new Date().toISOString().split('T')[0];
+      const today = todayBR();
 
       await sql`
         INSERT INTO monthly_closings

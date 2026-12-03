@@ -1,5 +1,7 @@
 import type { Handler } from '@netlify/functions';
-import { sql, ensureTables, jsonResponse, parseRequest } from './db';
+import { sql, ensureTables, jsonResponse, parseRequest, requireAuth } from './db';
+
+const CACHE_TTL_MS = 6 * 60 * 60 * 1000; // atualiza o feed a cada 6h
 
 interface InstagramPost {
   id: string;
@@ -221,6 +223,9 @@ export const handler: Handler = async (event) => {
 
     // POST /api/instagram-feed — permite atualizar / sincronizar manualmente os links de reels ou posts
     if (method === 'POST') {
+      const unauthorized = requireAuth(event);
+      if (unauthorized) return unauthorized;
+
       const payload = body as {
         posts?: InstagramPost[];
         reels?: InstagramReel[];
@@ -248,7 +253,7 @@ export const handler: Handler = async (event) => {
 
     // GET /api/instagram-feed — obtém as últimas publicações e reels
     if (method === 'GET') {
-      const forceRefresh = event.queryStringParameters?.force === 'true';
+      const forceRefresh = event.queryStringParameters?.force === 'true' && !requireAuth(event);
 
       // 1. Busca do cache
       const cached = await sql`
@@ -270,7 +275,8 @@ export const handler: Handler = async (event) => {
       }
 
       // Se forçado ou se cache não existir, tenta puxar do Instagram
-      if (!isCached || forceRefresh) {
+      const isStale = Date.now() - new Date(lastUpdated).getTime() > CACHE_TTL_MS;
+      if (!isCached || isStale || forceRefresh) {
         const live = await fetchLiveInstagramData();
         if (live) {
           posts = live.posts;

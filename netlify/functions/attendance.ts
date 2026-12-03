@@ -1,8 +1,11 @@
 import type { Handler } from '@netlify/functions';
-import { sql, ensureTables, jsonResponse, parseRequest } from './db';
+import { sql, ensureTables, jsonResponse, parseRequest, requireAuth, todayBR, nowHourBR, newId } from './db';
 
 export const handler: Handler = async (event) => {
   if (event.httpMethod === 'OPTIONS') return jsonResponse({});
+
+  const unauthorized = requireAuth(event);
+  if (unauthorized) return unauthorized;
 
   try {
     await ensureTables();
@@ -41,7 +44,7 @@ export const handler: Handler = async (event) => {
       }
 
       // Verifica se já fez check-in hoje
-      const today = new Date().toISOString().split('T')[0];
+      const today = todayBR();
       const [existing] = await sql`
         SELECT id FROM attendance
         WHERE student_id = ${studentId} AND data = ${today}
@@ -51,12 +54,8 @@ export const handler: Handler = async (event) => {
         return jsonResponse({ success: false, message: 'Aluno já registrou presença hoje!' });
       }
 
-      const now = new Date();
-      const hora =
-        String(now.getHours()).padStart(2, '0') +
-        ':' +
-        String(now.getMinutes()).padStart(2, '0');
-      const id = `att_${Date.now()}`;
+      const hora = nowHourBR();
+      const id = newId('att');
 
       await sql`
         INSERT INTO attendance (id, student_id, student_nome, data, hora)

@@ -17,15 +17,59 @@ import type {
 import type { TelegramConfig } from '../services/telegramService';
 
 const BASE = '/api';
+const TOKEN_KEY = 'koringa_token';
 
-async function apiFetch<T>(
+export const getAuthToken = (): string | null => {
+  try {
+    return localStorage.getItem(TOKEN_KEY);
+  } catch {
+    return null;
+  }
+};
+
+export const clearAuthToken = (): void => {
+  try {
+    localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem('koringa_auth'); // flag antiga
+  } catch {
+    /* ignora */
+  }
+};
+
+/** Verifica localmente se há um token ainda não expirado (o servidor valida a assinatura). */
+export const hasValidToken = (): boolean => {
+  const token = getAuthToken();
+  if (!token) return false;
+  try {
+    const payload = token.split('.')[0].replace(/-/g, '+').replace(/_/g, '/');
+    const { exp } = JSON.parse(atob(payload));
+    return typeof exp === 'number' && exp > Date.now();
+  } catch {
+    return false;
+  }
+};
+
+/** Disparado quando o servidor recusa o token — o App volta para a tela de login. */
+export const AUTH_EXPIRED_EVENT = 'koringa:auth-expired';
+
+export async function apiFetch<T>(
   path: string,
   options?: RequestInit
 ): Promise<T> {
+  const token = getAuthToken();
   const res = await fetch(`${BASE}/${path}`, {
-    headers: { 'Content-Type': 'application/json' },
     ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(options?.headers ?? {}),
+    },
   });
+
+  if (res.status === 401 && path !== 'auth') {
+    clearAuthToken();
+    window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT));
+  }
 
   if (!res.ok) {
     const err = await res.json().catch(() => ({ error: res.statusText }));
@@ -34,6 +78,16 @@ async function apiFetch<T>(
 
   return res.json() as Promise<T>;
 }
+
+// ─── Login ─────────────────────────────────────────────────────────────────
+
+export const login = async (email: string, password: string): Promise<void> => {
+  const { token } = await apiFetch<{ token: string }>('auth', {
+    method: 'POST',
+    body: JSON.stringify({ email, password }),
+  });
+  localStorage.setItem(TOKEN_KEY, token);
+};
 
 // ─── Alunos ────────────────────────────────────────────────────────────────
 
@@ -48,7 +102,7 @@ export const saveStudent = async (student: Student): Promise<void> => {
 };
 
 export const deleteStudent = async (id: string): Promise<void> => {
-  await apiFetch<{ success: boolean }>(`students?id=${id}`, {
+  await apiFetch<{ success: boolean }>(`students?id=${encodeURIComponent(id)}`, {
     method: 'DELETE',
   });
 };
@@ -79,7 +133,7 @@ export const saveProduct = async (product: Product): Promise<void> => {
 };
 
 export const deleteProduct = async (id: string): Promise<void> => {
-  await apiFetch<{ success: boolean }>(`products?id=${id}`, {
+  await apiFetch<{ success: boolean }>(`products?id=${encodeURIComponent(id)}`, {
     method: 'DELETE',
   });
 };

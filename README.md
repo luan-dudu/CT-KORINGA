@@ -17,12 +17,14 @@ O **KoringaApp** é um sistema de gestão completo desenvolvido para o Centro de
 - **TypeScript**
 - **Vite** (Build tool rápida)
 - **CSS Vanilla** (Design moderno, responsivo e com dark mode premium)
-- **LocalStorage DB** (Banco de dados local no navegador)
+- **Neon PostgreSQL** (via Netlify Functions)
 - **Telegram Bot API** (Notificações)
 
 ## 📦 Como Rodar o Projeto
 
-Este é um projeto Frontend sem necessidade de um servidor backend complexo (os dados são salvos no navegador).
+O frontend (React/Vite) conversa com Netlify Functions (`netlify/functions`), que usam o banco Neon PostgreSQL. As tabelas são criadas automaticamente na primeira chamada.
+
+**Variáveis de ambiente (Netlify → Site configuration → Environment variables):** `DATABASE_URL`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `AUTH_SECRET` (veja `.env.example`). O login é validado no servidor e todas as rotas do painel exigem token.
 
 1. **Instale as dependências:**
    ```bash
@@ -35,7 +37,7 @@ Este é um projeto Frontend sem necessidade de um servidor backend complexo (os 
    ```
 
 3. **Acesse no navegador:**
-   Abra `http://localhost:5173` (ou a porta informada no terminal). O login padrão de administrador é `admin@koringa.co` com a senha `admin123`.
+   Abra `http://localhost:5173` (ou a porta informada no terminal). Use o `ADMIN_EMAIL` / `ADMIN_PASSWORD` definidos no `.env`.
 
 ## 📱 Configuração do Telegram
 

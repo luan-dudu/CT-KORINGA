@@ -1,9 +1,12 @@
 import type { Handler } from '@netlify/functions';
-import { sql, ensureTables, jsonResponse, parseRequest } from './db';
+import { sql, ensureTables, jsonResponse, parseRequest, requireAuth } from './db';
 
 export const handler: Handler = async (event) => {
   // Preflight CORS
   if (event.httpMethod === 'OPTIONS') return jsonResponse({});
+
+  const unauthorized = requireAuth(event);
+  if (unauthorized) return unauthorized;
 
   try {
     await ensureTables();

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import logo from '../assets/logo.png';
+import { login } from '../db/api';
 
 interface LoginProps {
   onLogin: () => void;
@@ -12,20 +13,17 @@ export const Login: React.FC<LoginProps> = ({ onLogin, showToast, onBackToPublic
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
-
-    // Simula tempo de resposta do servidor
-    setTimeout(() => {
-      if (email.trim() === 'admin@koringa.co' && password === 'admin123') {
-        showToast('Login realizado com sucesso!', false);
-        onLogin();
-      } else {
-        showToast('E-mail ou senha incorretos!', true);
-        setIsLoading(false);
-      }
-    }, 800);
+    try {
+      await login(email.trim(), password);
+      showToast('Login realizado com sucesso!', false);
+      onLogin();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'E-mail ou senha incorretos!', true);
+      setIsLoading(false);
+    }
   };
 
   return (

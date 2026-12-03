@@ -125,7 +125,7 @@ export const Financeiro: React.FC<FinanceiroProps> = ({ showToast, triggerRefres
     // Pega os últimos 5 meses
     for (let i = 4; i >= 0; i--) {
       const pastDate = new Date(d.getFullYear(), d.getMonth() - i, 1);
-      const yearMonth = pastDate.toISOString().substring(0, 7); // YYYY-MM
+      const yearMonth = `${pastDate.getFullYear()}-${String(pastDate.getMonth() + 1).padStart(2, '0')}`; // YYYY-MM (fuso local)
       months.push(yearMonth);
     }
 

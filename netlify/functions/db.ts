@@ -1,4 +1,5 @@
 import { neon } from '@neondatabase/serverless';
+import { createHmac, timingSafeEqual, randomUUID } from 'node:crypto';
 
 if (!process.env.DATABASE_URL) {
   throw new Error('DATABASE_URL environment variable is not set');
@@ -11,7 +12,20 @@ export const sql = neon(process.env.DATABASE_URL);
  * Chamado no início de cada function para garantir
  * que o schema está atualizado (migration automática).
  */
-export async function ensureTables(): Promise<void> {
+let tablesReady: Promise<void> | null = null;
+
+/** Executa as migrations apenas uma vez por instância da function (cold start). */
+export function ensureTables(): Promise<void> {
+  if (!tablesReady) {
+    tablesReady = createTables().catch((err) => {
+      tablesReady = null;
+      throw err;
+    });
+  }
+  return tablesReady;
+}
+
+async function createTables(): Promise<void> {
   await sql`
     CREATE TABLE IF NOT EXISTS students (
       id                    TEXT PRIMARY KEY,
@@ -117,7 +131,7 @@ export function jsonResponse(body: unknown, status = 200) {
     headers: {
       'Content-Type': 'application/json',
       'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Headers': 'Content-Type',
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization',
       'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
     },
     body: JSON.stringify(body),
@@ -134,4 +148,64 @@ export function parseRequest(event: { httpMethod: string; body?: string | null }
     // body não é JSON válido
   }
   return { method, body };
+}
+
+// ─── Fuso horário (o servidor roda em UTC) ──────────────────────────────────
+
+const TZ = 'America/Sao_Paulo';
+
+/** Data de hoje no fuso de Brasília, formato YYYY-MM-DD */
+export function todayBR(): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+}
+
+/** Hora atual no fuso de Brasília, formato HH:MM */
+export function nowHourBR(): string {
+  return new Intl.DateTimeFormat('pt-BR', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date());
+}
+
+/** ID único com prefixo (evita colisão de Date.now() em requisições simultâneas) */
+export function newId(prefix: string): string {
+  return `${prefix}_${Date.now()}_${randomUUID().slice(0, 8)}`;
+}
+
+// ─── Autenticação (token assinado com HMAC) ─────────────────────────────────
+
+const TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 dias
+
+function authSecret(): string {
+  const secret = process.env.AUTH_SECRET;
+  if (!secret) throw new Error('AUTH_SECRET environment variable is not set');
+  return secret;
+}
+
+function sign(data: string): string {
+  return createHmac('sha256', authSecret()).update(data).digest('base64url');
+}
+
+export function createToken(email: string): string {
+  const payload = Buffer.from(JSON.stringify({ email, exp: Date.now() + TOKEN_TTL_MS })).toString('base64url');
+  return `${payload}.${sign(payload)}`;
+}
+
+export function verifyToken(token: string | undefined): boolean {
+  if (!token) return false;
+  const [payload, sig] = token.split('.');
+  if (!payload || !sig) return false;
+  const expected = Buffer.from(sign(payload));
+  const given = Buffer.from(sig);
+  if (expected.length !== given.length || !timingSafeEqual(expected, given)) return false;
+  try {
+    const { exp } = JSON.parse(Buffer.from(payload, 'base64url').toString());
+    return typeof exp === 'number' && exp > Date.now();
+  } catch {
+    return false;
+  }
+}
+
+/** Retorna uma resposta 401 se a requisição não tiver token válido, ou null se autorizada. */
+export function requireAuth(event: { headers: Record<string, string | undefined> }) {
+  const header = event.headers.authorization ?? event.headers.Authorization ?? '';
+  const token = header.startsWith('Bearer ') ? header.slice(7) : undefined;
+  return verifyToken(token) ? null : jsonResponse({ error: 'Não autorizado' }, 401);
 }

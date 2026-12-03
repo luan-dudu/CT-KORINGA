@@ -1,8 +1,11 @@
 import type { Handler } from '@netlify/functions';
-import { sql, ensureTables, jsonResponse, parseRequest } from './db';
+import { sql, ensureTables, jsonResponse, parseRequest, requireAuth, todayBR, newId } from './db';
 
 export const handler: Handler = async (event) => {
   if (event.httpMethod === 'OPTIONS') return jsonResponse({});
+
+  const unauthorized = requireAuth(event);
+  if (unauthorized) return unauthorized;
 
   try {
     await ensureTables();
@@ -24,7 +27,7 @@ export const handler: Handler = async (event) => {
       return jsonResponse({ success: false, message: 'Aluno não encontrado!' }, 404);
     }
 
-    const today = new Date().toISOString().split('T')[0];
+    const today = todayBR();
 
     // Atualiza aluno: data do último pagamento e status → Ativo
     await sql`
@@ -36,7 +39,7 @@ export const handler: Handler = async (event) => {
     `;
 
     // Lança transação financeira
-    const txId = `t_${Date.now()}`;
+    const txId = newId('t');
     await sql`
       INSERT INTO transactions (id, tipo, categoria, descricao, valor, data, detalhes)
       VALUES (

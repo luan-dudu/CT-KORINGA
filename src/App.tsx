@@ -9,6 +9,7 @@ import { TelegramConfig } from './views/TelegramConfig';
 import { Login } from './views/Login';
 import { PublicSite } from './views/PublicSite';
 import { checkAndNotifyDuePayments } from './services/telegramService';
+import { hasValidToken, clearAuthToken, AUTH_EXPIRED_EVENT } from './db/api';
 
 interface ToastState {
   message: string;
@@ -41,7 +42,7 @@ function App() {
 
   // Estado de Autenticação do Admin
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
-    return localStorage.getItem('koringa_auth') === 'true';
+    return hasValidToken();
   });
 
   // Sincroniza a navegação com hash / popstate do navegador
@@ -80,13 +81,19 @@ function App() {
 
   const handleLogin = () => {
     setIsAuthenticated(true);
-    localStorage.setItem('koringa_auth', 'true');
   };
 
   const handleLogout = () => {
     setIsAuthenticated(false);
-    localStorage.removeItem('koringa_auth');
+    clearAuthToken();
   };
+
+  // Se o servidor recusar o token (expirado/inválido), volta para o login
+  useEffect(() => {
+    const onExpired = () => setIsAuthenticated(false);
+    window.addEventListener(AUTH_EXPIRED_EVENT, onExpired);
+    return () => window.removeEventListener(AUTH_EXPIRED_EVENT, onExpired);
+  }, []);
 
   // Verifica cobranças do dia e envia via Telegram automaticamente (apenas quando logado no Admin)
   useEffect(() => {

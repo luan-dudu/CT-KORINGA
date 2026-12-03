@@ -1,8 +1,11 @@
 import type { Handler } from '@netlify/functions';
-import { sql, ensureTables, jsonResponse, parseRequest } from './db';
+import { sql, ensureTables, jsonResponse, parseRequest, requireAuth, todayBR, newId } from './db';
 
 export const handler: Handler = async (event) => {
   if (event.httpMethod === 'OPTIONS') return jsonResponse({});
+
+  const unauthorized = requireAuth(event);
+  if (unauthorized) return unauthorized;
 
   try {
     await ensureTables();
@@ -22,7 +25,7 @@ export const handler: Handler = async (event) => {
       buyerName?: string;
     };
 
-    if (!productId || !quantity) {
+    if (!productId || !Number.isInteger(quantity) || quantity <= 0) {
       return jsonResponse({ error: 'productId e quantity são obrigatórios' }, 400);
     }
 
@@ -44,12 +47,16 @@ export const handler: Handler = async (event) => {
       });
     }
 
-    // Reduz estoque
-    await sql`
+    // Reduz estoque de forma atômica (evita estoque negativo em vendas simultâneas)
+    const updated = await sql`
       UPDATE products
       SET estoque = estoque - ${quantity}, updated_at = NOW()
-      WHERE id = ${productId}
+      WHERE id = ${productId} AND estoque >= ${quantity}
+      RETURNING estoque
     `;
+    if (updated.length === 0) {
+      return jsonResponse({ success: false, message: 'Estoque insuficiente! Atualize a página e tente novamente.' });
+    }
 
     // Determina comprador
     let finalBuyer = buyerName || 'Cliente Avulso';
@@ -61,8 +68,8 @@ export const handler: Handler = async (event) => {
     }
 
     const totalValue = product.preco * quantity;
-    const today = new Date().toISOString().split('T')[0];
-    const txId = `t_${Date.now()}`;
+    const today = todayBR();
+    const txId = newId('t');
 
     await sql`
       INSERT INTO transactions (id, tipo, categoria, descricao, valor, data, detalhes)
