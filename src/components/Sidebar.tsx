@@ -5,9 +5,10 @@ interface SidebarProps {
   activeTab: string;
   setActiveTab: (tab: string) => void;
   onLogout: () => void;
+  onBackToPublic?: () => void;
 }
 
-export const Sidebar: React.FC<SidebarProps> = ({ activeTab, setActiveTab, onLogout }) => {
+export const Sidebar: React.FC<SidebarProps> = ({ activeTab, setActiveTab, onLogout, onBackToPublic }) => {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   const menuItems = [
@@ -122,6 +123,16 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeTab, setActiveTab, onLog
         </nav>
 
         <div className="sidebar-footer">
+          {onBackToPublic && (
+            <button onClick={onBackToPublic} className="public-site-btn" title="Ir para a página pública">
+              <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="12" r="10" />
+                <line x1="2" y1="12" x2="22" y2="12" />
+                <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
+              </svg>
+              Ver Site Público
+            </button>
+          )}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
             <p className="footer-title">KoringaApp v1.0</p>
             <p className="footer-subtitle">Banco de Dados Local</p>
@@ -205,6 +216,16 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeTab, setActiveTab, onLog
         </nav>
 
         <div className="sidebar-footer" style={{ marginTop: 'auto' }}>
+          {onBackToPublic && (
+            <button onClick={onBackToPublic} className="public-site-btn" title="Ir para a página pública">
+              <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="12" r="10" />
+                <line x1="2" y1="12" x2="22" y2="12" />
+                <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
+              </svg>
+              Ver Site Público
+            </button>
+          )}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
             <p className="footer-title">KoringaApp v1.0</p>
             <p className="footer-subtitle">Banco de Dados Local</p>
@@ -364,6 +385,30 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeTab, setActiveTab, onLog
           border-color: rgba(255, 71, 126, 0.3);
           color: #ff6b9d;
           box-shadow: 0 0 12px rgba(255, 71, 126, 0.25);
+        }
+
+        .public-site-btn {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 8px;
+          width: 100%;
+          padding: 9px 12px;
+          background: rgba(140, 198, 62, 0.1);
+          border: 1px solid rgba(140, 198, 62, 0.28);
+          color: #8cc63e;
+          border-radius: var(--border-radius-sm);
+          font-size: 0.85rem;
+          font-weight: 600;
+          cursor: pointer;
+          transition: var(--transition-smooth);
+        }
+
+        .public-site-btn:hover {
+          background: rgba(140, 198, 62, 0.22);
+          border-color: #b6e94a;
+          color: #b6e94a;
+          box-shadow: 0 0 12px rgba(140, 198, 62, 0.3);
         }
 
         .footer-title {

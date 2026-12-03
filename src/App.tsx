@@ -7,6 +7,7 @@ import { Loja } from './views/Loja';
 import { Financeiro } from './views/Financeiro';
 import { TelegramConfig } from './views/TelegramConfig';
 import { Login } from './views/Login';
+import { PublicSite } from './views/PublicSite';
 import { checkAndNotifyDuePayments } from './services/telegramService';
 
 interface ToastState {
@@ -18,6 +19,16 @@ interface ToastState {
 function App() {
   const [activeTab, setActiveTab] = useState<string>('dashboard');
 
+  // Controle de visualização: 'public' (site institucional aberto) ou 'admin' (painel de controle)
+  const [currentView, setCurrentView] = useState<'public' | 'admin'>(() => {
+    const hash = window.location.hash.toLowerCase();
+    const path = window.location.pathname.toLowerCase();
+    if (hash === '#admin' || hash.startsWith('#admin') || path === '/admin' || path.startsWith('/admin')) {
+      return 'admin';
+    }
+    return 'public';
+  });
+
   // Controle de recarregamento reativo
   const [triggerRefresh, setTriggerRefresh] = useState<boolean>(false);
 
@@ -28,10 +39,44 @@ function App() {
     visible: false,
   });
 
-  // Estado de Autenticação
+  // Estado de Autenticação do Admin
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
     return localStorage.getItem('koringa_auth') === 'true';
   });
+
+  // Sincroniza a navegação com hash / popstate do navegador
+  useEffect(() => {
+    const syncViewWithUrl = () => {
+      const hash = window.location.hash.toLowerCase();
+      const path = window.location.pathname.toLowerCase();
+      if (hash === '#admin' || hash.startsWith('#admin') || path === '/admin' || path.startsWith('/admin')) {
+        setCurrentView('admin');
+      } else {
+        setCurrentView('public');
+      }
+    };
+
+    window.addEventListener('hashchange', syncViewWithUrl);
+    window.addEventListener('popstate', syncViewWithUrl);
+    return () => {
+      window.removeEventListener('hashchange', syncViewWithUrl);
+      window.removeEventListener('popstate', syncViewWithUrl);
+    };
+  }, []);
+
+  const handleOpenAdmin = () => {
+    setCurrentView('admin');
+    if (window.location.hash !== '#admin') {
+      window.location.hash = 'admin';
+    }
+  };
+
+  const handleBackToPublic = () => {
+    setCurrentView('public');
+    if (window.location.hash === '#admin' || window.location.hash.startsWith('#admin')) {
+      window.history.pushState(null, '', window.location.pathname);
+    }
+  };
 
   const handleLogin = () => {
     setIsAuthenticated(true);
@@ -43,16 +88,16 @@ function App() {
     localStorage.removeItem('koringa_auth');
   };
 
-  // Verifica cobranças do dia e envia via Telegram automaticamente
+  // Verifica cobranças do dia e envia via Telegram automaticamente (apenas quando logado no Admin)
   useEffect(() => {
-    if (isAuthenticated) {
+    if (isAuthenticated && currentView === 'admin') {
       checkAndNotifyDuePayments().then((result) => {
         if (result.success && result.count > 0) {
           showToast(`📨 Telegram: ${result.count} cobrança(s) enviada(s) automaticamente!`);
         }
       });
     }
-  }, [isAuthenticated]);
+  }, [isAuthenticated, currentView]);
 
   const handleRefresh = () => {
     setTriggerRefresh((prev) => !prev);
@@ -76,7 +121,7 @@ function App() {
     }
   }, [toast.visible]);
 
-  // Renderizador condicional de abas
+  // Renderizador condicional de abas internas do Admin
   const renderActiveView = () => {
     switch (activeTab) {
       case 'alunos':
@@ -129,10 +174,20 @@ function App() {
     }
   };
 
+  // 1. TELA PÚBLICA (CT Koringa Fight Team)
+  if (currentView === 'public') {
+    return <PublicSite onOpenAdmin={handleOpenAdmin} />;
+  }
+
+  // 2. TELA DE LOGIN DO ADMIN (se não estiver autenticado)
   if (!isAuthenticated) {
     return (
       <>
-        <Login onLogin={handleLogin} showToast={showToast} />
+        <Login
+          onLogin={handleLogin}
+          showToast={showToast}
+          onBackToPublic={handleBackToPublic}
+        />
         {toast.visible && (
           <div className={`toast ${toast.isError ? 'toast-error' : ''}`} style={{ zIndex: 100000 }}>
             <div className="toast-content">
@@ -154,6 +209,7 @@ function App() {
     );
   }
 
+  // 3. PAINEL ADMIN (quando autenticado)
   return (
     <div className="app-container">
       {/* Elementos visuais de fundo - Esferas brilhantes */}
@@ -161,7 +217,12 @@ function App() {
       <div className="glow-orb orb-2"></div>
 
       {/* Menu Lateral de Navegação (inclui topbar mobile e drawer) */}
-      <Sidebar activeTab={activeTab} setActiveTab={setActiveTab} onLogout={handleLogout} />
+      <Sidebar
+        activeTab={activeTab}
+        setActiveTab={setActiveTab}
+        onLogout={handleLogout}
+        onBackToPublic={handleBackToPublic}
+      />
 
       {/* Conteúdo Principal */}
       <main className="main-content" style={{ maxWidth: '100%' }}>

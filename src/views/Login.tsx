@@ -4,9 +4,10 @@ import logo from '../assets/logo.png';
 interface LoginProps {
   onLogin: () => void;
   showToast: (message: string, isError?: boolean) => void;
+  onBackToPublic?: () => void;
 }
 
-export const Login: React.FC<LoginProps> = ({ onLogin, showToast }) => {
+export const Login: React.FC<LoginProps> = ({ onLogin, showToast, onBackToPublic }) => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -33,12 +34,27 @@ export const Login: React.FC<LoginProps> = ({ onLogin, showToast }) => {
       <div className="glow-orb orb-2"></div>
       
       <div className="login-card">
+        {onBackToPublic && (
+          <button
+            type="button"
+            onClick={onBackToPublic}
+            className="back-to-site-btn"
+            title="Voltar para a página pública"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+              <line x1="19" y1="12" x2="5" y2="12" />
+              <polyline points="12 19 5 12 12 5" />
+            </svg>
+            Voltar ao Site
+          </button>
+        )}
+
         <div className="login-header">
           <div className="login-logo-container">
             <img src={logo} alt="CT Koringa Fight Logo" className="login-logo" />
           </div>
           <h1 className="login-title">KoringaApp</h1>
-          <p className="login-subtitle">Acesso Restrito ao Painel Administrativo</p>
+          <p className="login-subtitle">Acesso ao Sistema</p>
         </div>
 
         <form onSubmit={handleSubmit} className="login-form">
@@ -55,7 +71,7 @@ export const Login: React.FC<LoginProps> = ({ onLogin, showToast }) => {
                 id="email"
                 type="email"
                 required
-                placeholder="admin@koringa.co"
+                placeholder="seuemail@exemplo.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 disabled={isLoading}
@@ -88,16 +104,17 @@ export const Login: React.FC<LoginProps> = ({ onLogin, showToast }) => {
             {isLoading ? (
               <span className="spinner"></span>
             ) : (
-              'Entrar no Painel'
+              'Entrar'
             )}
           </button>
         </form>
 
         <div className="login-footer">
           <p>CT KORINGA FIGHT</p>
-          <span className="restricted-badge">Área do Administrador</span>
+          <span className="restricted-badge">Acesso Restrito</span>
         </div>
       </div>
+
 
       <style>{`
         .login-wrapper {
@@ -132,6 +149,31 @@ export const Login: React.FC<LoginProps> = ({ onLogin, showToast }) => {
           margin: 16px;
         }
 
+        .back-to-site-btn {
+          position: absolute;
+          top: 18px;
+          left: 18px;
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          background: rgba(255, 255, 255, 0.05);
+          border: 1px solid rgba(255, 255, 255, 0.1);
+          color: var(--text-muted);
+          border-radius: 20px;
+          padding: 6px 12px;
+          font-size: 0.78rem;
+          font-weight: 600;
+          cursor: pointer;
+          transition: all 0.2s ease;
+        }
+
+        .back-to-site-btn:hover {
+          background: rgba(140, 198, 62, 0.15);
+          border-color: #8cc63e;
+          color: #b6e94a;
+          transform: translateX(-2px);
+        }
+
         @keyframes slideUp {
           from {
             opacity: 0;
@@ -144,6 +186,7 @@ export const Login: React.FC<LoginProps> = ({ onLogin, showToast }) => {
         }
 
         .login-header {
+          margin-top: 18px;
           margin-bottom: 32px;
         }
 

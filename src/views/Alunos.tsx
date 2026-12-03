@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   getStudents,
   saveStudent,
@@ -7,6 +7,7 @@ import {
 } from '../db/api';
 import { getLocalDateString, type Student } from '../db/localDb';
 import { Modal } from '../components/Modal';
+import { CameraCaptureModal } from '../components/CameraCaptureModal';
 
 interface AlunosProps {
   showToast: (message: string, isError?: boolean) => void;
@@ -33,6 +34,16 @@ export const Alunos: React.FC<AlunosProps> = ({ showToast, triggerRefresh, onRef
   const [formVencimento, setFormVencimento] = useState(10);
   const [formStatus, setFormStatus] = useState<'Ativo' | 'Inativo'>('Ativo');
   const [formModalidades, setFormModalidades] = useState<string[]>([]);
+  const [formFoto, setFormFoto] = useState<string | null>(null);
+  const [formContratoUrl, setFormContratoUrl] = useState<string | null>(null);
+  const [formContratoNome, setFormContratoNome] = useState<string | null>(null);
+
+  // Modais auxiliares: Câmera (Foto ou Contrato Físico) e Visualização de Contrato
+  const [cameraTarget, setCameraTarget] = useState<'foto' | 'contrato' | null>(null);
+  const [viewingContract, setViewingContract] = useState<{ url: string; nome: string; alunoNome: string } | null>(null);
+
+  const fileInputPhotoRef = useRef<HTMLInputElement>(null);
+  const fileInputContractRef = useRef<HTMLInputElement>(null);
 
   const loadStudents = async () => {
     setIsLoading(true);
@@ -84,6 +95,9 @@ export const Alunos: React.FC<AlunosProps> = ({ showToast, triggerRefresh, onRef
     setFormVencimento(10);
     setFormStatus('Ativo');
     setFormModalidades([]);
+    setFormFoto(null);
+    setFormContratoUrl(null);
+    setFormContratoNome(null);
     setIsModalOpen(true);
   };
 
@@ -98,7 +112,91 @@ export const Alunos: React.FC<AlunosProps> = ({ showToast, triggerRefresh, onRef
     setFormVencimento(student.diaVencimento);
     setFormStatus(student.status === 'Inativo' ? 'Inativo' : 'Ativo');
     setFormModalidades(student.modalidades || []);
+    setFormFoto(student.foto || null);
+    setFormContratoUrl(student.contratoUrl || null);
+    setFormContratoNome(student.contratoNome || null);
     setIsModalOpen(true);
+  };
+
+  // Upload de Foto via Arquivo
+  const handlePhotoFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      showToast('Por favor, selecione um arquivo de imagem válido (JPG, PNG).', true);
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          const maxDim = 800;
+          let w = img.width;
+          let h = img.height;
+          if (w > maxDim || h > maxDim) {
+            if (w > h) {
+              h = Math.round((h * maxDim) / w);
+              w = maxDim;
+            } else {
+              w = Math.round((w * maxDim) / h);
+              h = maxDim;
+            }
+          }
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
+            ctx.drawImage(img, 0, 0, w, h);
+            const optimized = canvas.toDataURL('image/jpeg', 0.85);
+            setFormFoto(optimized);
+            showToast('Foto do aluno carregada com sucesso!');
+          }
+        };
+        img.src = reader.result;
+      }
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
+  // Upload de Contrato (PDF ou Imagem)
+  const handleContractFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    // Limite de 8MB para base64 seguro
+    if (file.size > 8 * 1024 * 1024) {
+      showToast('O arquivo do contrato deve ter no máximo 8MB.', true);
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setFormContratoUrl(reader.result);
+        setFormContratoNome(file.name);
+        showToast(`Contrato "${file.name}" anexado!`);
+      }
+    };
+    reader.onerror = () => {
+      showToast('Erro ao ler arquivo do contrato.', true);
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
+  // Download do Contrato
+  const handleDownloadContract = (url: string, fileName: string) => {
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = fileName || 'contrato-aluno.pdf';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
   };
 
   // Salva cadastro/edição
@@ -121,11 +219,14 @@ export const Alunos: React.FC<AlunosProps> = ({ showToast, triggerRefresh, onRef
       dataUltimoPagamento: editingStudent ? editingStudent.dataUltimoPagamento : null,
       status: formStatus === 'Inativo' ? 'Inativo' : 'Ativo',
       modalidades: formModalidades,
+      foto: formFoto,
+      contratoUrl: formContratoUrl,
+      contratoNome: formContratoNome,
     };
 
     try {
       await saveStudent(studentData);
-      showToast(editingStudent ? 'Dados do aluno atualizados!' : 'Aluno cadastrado com sucesso!');
+      showToast(editingStudent ? 'Dados do aluno atualizados com sucesso!' : 'Aluno e contrato cadastrados com sucesso!');
       setIsModalOpen(false);
       onRefresh();
     } catch {
@@ -189,7 +290,7 @@ export const Alunos: React.FC<AlunosProps> = ({ showToast, triggerRefresh, onRef
       <div className="view-header flex-header">
         <div>
           <h1>Gestão de Alunos</h1>
-          <p className="section-subtitle">Matrículas, planos e controle de pagamentos</p>
+          <p className="section-subtitle">Matrículas, contratos, fotos e controle de pagamentos</p>
         </div>
         <button onClick={handleOpenRegisterModal} className="btn btn-primary">
           <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -205,7 +306,7 @@ export const Alunos: React.FC<AlunosProps> = ({ showToast, triggerRefresh, onRef
         <input
           type="text"
           className="form-control search-input"
-          placeholder="Buscar por nome, matrícula ou telefone..."
+          placeholder="Buscar por nome, matrícula, modalidade ou telefone..."
           value={searchTerm}
           onChange={e => setSearchTerm(e.target.value)}
         />
@@ -232,18 +333,18 @@ export const Alunos: React.FC<AlunosProps> = ({ showToast, triggerRefresh, onRef
           <p className="no-data">Nenhum aluno encontrado para os filtros selecionados.</p>
         ) : (
           <>
-            {/* Tabela — visível apenas em desktop */}
+            {/* Tabela — Desktop */}
             <div className="table-container desktop-table">
               <table className="custom-table">
                 <thead>
                   <tr>
-                    <th>Matrícula</th>
-                    <th>Nome</th>
+                    <th>Aluno</th>
                     <th>Telefone</th>
                     <th>Plano</th>
                     <th>Valor</th>
                     <th>Venc.</th>
                     <th>Últ. Pagto</th>
+                    <th>Contrato</th>
                     <th>Status</th>
                     <th>Ações</th>
                   </tr>
@@ -251,36 +352,72 @@ export const Alunos: React.FC<AlunosProps> = ({ showToast, triggerRefresh, onRef
                 <tbody>
                   {filteredStudents.map(student => (
                     <tr key={student.id}>
-                      <td><code>#{student.id}</code></td>
+                      {/* Avatar e Nome */}
                       <td>
-                        <strong>{student.nome}</strong>
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', marginTop: '6px' }}>
-                          {student.modalidades && student.modalidades.map(m => (
-                            <span key={m} style={{
-                              fontSize: '0.65rem',
-                              background: 'rgba(0, 242, 254, 0.08)',
-                              color: 'var(--accent-cyan)',
-                              border: '1px solid rgba(0, 242, 254, 0.15)',
-                              padding: '2px 6px',
-                              borderRadius: '4px',
-                              fontWeight: 'bold',
-                              textTransform: 'uppercase'
-                            }}>
-                              {m}
-                            </span>
-                          ))}
+                        <div className="student-info-cell">
+                          <div className="student-avatar-wrap">
+                            {student.foto ? (
+                              <img src={student.foto} alt={student.nome} className="student-avatar-img" />
+                            ) : (
+                              <div className="student-avatar-placeholder">
+                                {student.nome.slice(0, 2).toUpperCase()}
+                              </div>
+                            )}
+                          </div>
+                          <div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                              <strong className="student-name-text">{student.nome}</strong>
+                              <code className="student-id-code">#{student.id}</code>
+                            </div>
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', marginTop: '4px' }}>
+                              {student.modalidades && student.modalidades.map(m => (
+                                <span key={m} className="mod-tag">{m}</span>
+                              ))}
+                            </div>
+                          </div>
                         </div>
                       </td>
+
                       <td>{student.telefone}</td>
                       <td><span className="plan-badge">{student.plano}</span></td>
                       <td>R$ {student.valorMensalidade.toFixed(2)}</td>
                       <td>Dia {student.diaVencimento}</td>
                       <td>{student.dataUltimoPagamento ? student.dataUltimoPagamento.split('-').reverse().join('/') : '-'}</td>
+                      
+                      {/* Coluna de Contrato */}
+                      <td>
+                        {student.contratoUrl ? (
+                          <button
+                            type="button"
+                            className="contract-badge-btn attached"
+                            onClick={() => setViewingContract({
+                              url: student.contratoUrl!,
+                              nome: student.contratoNome || 'contrato.pdf',
+                              alunoNome: student.nome
+                            })}
+                            title={`Visualizar contrato: ${student.contratoNome || 'Anexo'}`}
+                          >
+                            <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                              <polyline points="14 2 14 8 20 8" />
+                              <line x1="16" y1="13" x2="8" y2="13" />
+                              <line x1="16" y1="17" x2="8" y2="17" />
+                            </svg>
+                            Ver Contrato
+                          </button>
+                        ) : (
+                          <span className="contract-badge-empty">
+                            Sem Contrato
+                          </span>
+                        )}
+                      </td>
+
                       <td>
                         <span className={`badge badge-${student.status.toLowerCase()}`}>
                           {student.status === 'Pendente' ? 'Vencido' : student.status}
                         </span>
                       </td>
+
                       <td>
                         <div className="actions-cell">
                           {(student.status === 'Pendente' || student.status === 'Ativo') && (
@@ -309,14 +446,25 @@ export const Alunos: React.FC<AlunosProps> = ({ showToast, triggerRefresh, onRef
               </table>
             </div>
 
-            {/* Cards — visível apenas em mobile */}
+            {/* Cards — Mobile */}
             <div className="mobile-cards-list">
               {filteredStudents.map(student => (
                 <div key={student.id} className="student-mobile-card">
                   <div className="smc-header">
-                    <div className="smc-info">
-                      <strong className="smc-name">{student.nome}</strong>
-                      <code className="smc-id">#{student.id} · {student.telefone}</code>
+                    <div className="smc-header-left">
+                      <div className="student-avatar-wrap">
+                        {student.foto ? (
+                          <img src={student.foto} alt={student.nome} className="student-avatar-img" />
+                        ) : (
+                          <div className="student-avatar-placeholder">
+                            {student.nome.slice(0, 2).toUpperCase()}
+                          </div>
+                        )}
+                      </div>
+                      <div className="smc-info">
+                        <strong className="smc-name">{student.nome}</strong>
+                        <code className="smc-id">#{student.id} · {student.telefone}</code>
+                      </div>
                     </div>
                     <span className={`badge badge-${student.status.toLowerCase()}`}>
                       {student.status === 'Pendente' ? 'Vencido' : student.status}
@@ -326,7 +474,7 @@ export const Alunos: React.FC<AlunosProps> = ({ showToast, triggerRefresh, onRef
                   {student.modalidades && student.modalidades.length > 0 && (
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
                       {student.modalidades.map(m => (
-                        <span key={m} style={{ fontSize: '0.65rem', background: 'rgba(0,242,254,0.08)', color: 'var(--accent-cyan)', border: '1px solid rgba(0,242,254,0.15)', padding: '2px 6px', borderRadius: '4px', fontWeight: 'bold', textTransform: 'uppercase' }}>{m}</span>
+                        <span key={m} className="mod-tag">{m}</span>
                       ))}
                     </div>
                   )}
@@ -336,6 +484,24 @@ export const Alunos: React.FC<AlunosProps> = ({ showToast, triggerRefresh, onRef
                     <div className="smc-detail-row"><span className="smc-label">Mensalidade</span><span className="smc-value">R$ {student.valorMensalidade.toFixed(2)}</span></div>
                     <div className="smc-detail-row"><span className="smc-label">Vencimento</span><span className="smc-value">Dia {student.diaVencimento}</span></div>
                     <div className="smc-detail-row"><span className="smc-label">Últ. Pagamento</span><span className="smc-value">{student.dataUltimoPagamento ? student.dataUltimoPagamento.split('-').reverse().join('/') : '—'}</span></div>
+                    <div className="smc-detail-row">
+                      <span className="smc-label">Contrato</span>
+                      {student.contratoUrl ? (
+                        <button
+                          type="button"
+                          className="contract-badge-btn attached"
+                          onClick={() => setViewingContract({
+                            url: student.contratoUrl!,
+                            nome: student.contratoNome || 'contrato.pdf',
+                            alunoNome: student.nome
+                          })}
+                        >
+                          📄 Ver Contrato
+                        </button>
+                      ) : (
+                        <span className="contract-badge-empty">Sem Contrato</span>
+                      )}
+                    </div>
                   </div>
 
                   <div className="smc-actions">
@@ -380,6 +546,81 @@ export const Alunos: React.FC<AlunosProps> = ({ showToast, triggerRefresh, onRef
         }
       >
         <form onSubmit={handleSubmit} className="student-form">
+          {/* Seção 1: Foto do Aluno com Câmera ao vivo */}
+          <div className="student-photo-section">
+            <div className="photo-preview-box">
+              {formFoto ? (
+                <img src={formFoto} alt="Foto do Aluno" className="photo-avatar-img" />
+              ) : (
+                <div className="photo-placeholder-icon">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                    <circle cx="12" cy="7" r="4" />
+                  </svg>
+                  <span>Sem Foto</span>
+                </div>
+              )}
+            </div>
+
+            <div className="photo-controls">
+              <div className="photo-controls-title">Foto do Aluno</div>
+              <p className="photo-controls-desc">
+                Tire uma foto ao vivo pelo notebook ou webcam externa ao fechar o contrato, ou carregue um arquivo.
+              </p>
+
+              <div className="photo-buttons-row">
+                <button
+                  type="button"
+                  className="btn btn-primary btn-camera"
+                  onClick={() => setCameraTarget('foto')}
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                    <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+                    <circle cx="12" cy="13" r="4"/>
+                  </svg>
+                  Tirar Foto (Câmera)
+                </button>
+
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => fileInputPhotoRef.current?.click()}
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="17 8 12 3 7 8" />
+                    <line x1="12" y1="3" x2="12" y2="15" />
+                  </svg>
+                  Carregar Foto
+                </button>
+
+                {formFoto && (
+                  <button
+                    type="button"
+                    className="btn btn-danger-ghost"
+                    onClick={() => setFormFoto(null)}
+                    title="Remover foto"
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <polyline points="3 6 5 6 21 6" />
+                      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                    </svg>
+                    Remover
+                  </button>
+                )}
+              </div>
+
+              {/* Input file invisível para foto */}
+              <input
+                ref={fileInputPhotoRef}
+                type="file"
+                accept="image/*"
+                style={{ display: 'none' }}
+                onChange={handlePhotoFileChange}
+              />
+            </div>
+          </div>
+
           <div className="form-row-2">
             <div className="form-group">
               <label>Matrícula (Código)</label>
@@ -428,16 +669,7 @@ export const Alunos: React.FC<AlunosProps> = ({ showToast, triggerRefresh, onRef
 
           <div className="form-group">
             <label>Modalidades Praticadas</label>
-            <div className="modalidades-checkboxes-grid" style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))',
-              gap: '10px',
-              padding: '12px',
-              background: 'var(--bg-input)',
-              border: '1px solid var(--border-color)',
-              borderRadius: 'var(--border-radius-md)',
-              marginTop: '4px'
-            }}>
+            <div className="modalidades-checkboxes-grid">
               {['MMA', 'Muay Thai', 'Boxe', 'Jiu-Jitsu', 'Muay Thai Feminino', 'Muay Thai Kids', 'Preparação Física', 'Capoeira'].map(m => (
                 <label key={m} style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '0.9rem', color: 'var(--text-main)' }}>
                   <input
@@ -496,8 +728,215 @@ export const Alunos: React.FC<AlunosProps> = ({ showToast, triggerRefresh, onRef
               </select>
             </div>
           </div>
+
+          {/* Seção 2: Contrato do Aluno */}
+          <div className="contract-form-section">
+            <div className="contract-section-header">
+              <div className="contract-title-wrap">
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--accent-purple, #a5b4fc)" strokeWidth="2.5">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                  <polyline points="14 2 14 8 20 8" />
+                  <line x1="16" y1="13" x2="8" y2="13" />
+                  <line x1="16" y1="17" x2="8" y2="17" />
+                </svg>
+                <h4>Contrato do Aluno</h4>
+              </div>
+              <span className="contract-subtitle">PDF ou Imagem do contrato assinado</span>
+            </div>
+
+            {formContratoUrl ? (
+              <div className="contract-card-attached">
+                <div className="contract-file-info">
+                  <div className="contract-icon-box">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#22c55e" strokeWidth="2">
+                      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                      <polyline points="14 2 14 8 20 8" />
+                    </svg>
+                  </div>
+                  <div>
+                    <span className="contract-filename">{formContratoNome || 'Contrato-assinado.pdf'}</span>
+                    <span className="contract-status-tag">Documento Anexado</span>
+                  </div>
+                </div>
+
+                <div className="contract-actions">
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-secondary"
+                    onClick={() => setViewingContract({
+                      url: formContratoUrl,
+                      nome: formContratoNome || 'contrato.pdf',
+                      alunoNome: formNome || 'Aluno'
+                    })}
+                  >
+                    Visualizar
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-secondary"
+                    onClick={() => handleDownloadContract(formContratoUrl, formContratoNome || 'contrato.pdf')}
+                  >
+                    Baixar
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-camera"
+                    onClick={() => setCameraTarget('contrato')}
+                    title="Tirar nova foto do contrato físico pela câmera"
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                      <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+                      <circle cx="12" cy="13" r="4"/>
+                    </svg>
+                    Fotografar Novamente
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-secondary"
+                    onClick={() => fileInputContractRef.current?.click()}
+                    title="Carregar arquivo PDF ou imagem"
+                  >
+                    Trocar Arquivo
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-danger-ghost"
+                    onClick={() => {
+                      setFormContratoUrl(null);
+                      setFormContratoNome(null);
+                    }}
+                  >
+                    Remover
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="contract-options-panel">
+                <div className="contract-buttons-dual">
+                  <button
+                    type="button"
+                    className="contract-option-btn camera-opt"
+                    onClick={() => setCameraTarget('contrato')}
+                  >
+                    <div className="cob-icon camera-bg">
+                      <svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                        <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+                        <circle cx="12" cy="13" r="4"/>
+                      </svg>
+                    </div>
+                    <div className="cob-text">
+                      <strong>Fotografar Contrato Físico (Câmera)</strong>
+                      <span>Tire uma foto do contrato em papel assinado pela webcam ou notebook</span>
+                    </div>
+                    <span className="cob-badge">Câmera Externa / Notebook</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className="contract-option-btn file-opt"
+                    onClick={() => fileInputContractRef.current?.click()}
+                  >
+                    <div className="cob-icon file-bg">
+                      <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                        <polyline points="14 2 14 8 20 8" />
+                        <line x1="12" y1="18" x2="12" y2="12" />
+                        <line x1="9" y1="15" x2="15" y2="15" />
+                      </svg>
+                    </div>
+                    <div className="cob-text">
+                      <strong>Carregar Arquivo do Computador</strong>
+                      <span>Anexe um PDF ou imagem já digitalizada</span>
+                    </div>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Input file invisível para Contrato */}
+            <input
+              ref={fileInputContractRef}
+              type="file"
+              accept=".pdf,image/*,.doc,.docx"
+              style={{ display: 'none' }}
+              onChange={handleContractFileChange}
+            />
+          </div>
         </form>
       </Modal>
+
+      {/* Modal da Câmera (Notebook / Webcam Externa - Foto do Aluno ou Contrato Físico) */}
+      <CameraCaptureModal
+        isOpen={cameraTarget !== null}
+        onClose={() => setCameraTarget(null)}
+        mode={cameraTarget === 'contrato' ? 'document' : 'avatar'}
+        title={cameraTarget === 'contrato' ? 'Fotografar Contrato Físico do Aluno' : 'Capturar Foto do Aluno'}
+        subtitle={
+          cameraTarget === 'contrato'
+            ? `Posicione o contrato assinado de ${formNome || 'novo aluno'} em frente à câmera`
+            : `Aluno: ${formNome || 'Novo Aluno'}`
+        }
+        studentName={formNome || 'Aluno'}
+        onCapture={(dataUrl) => {
+          if (cameraTarget === 'contrato') {
+            const today = getLocalDateString();
+            const cleanName = (formNome.trim() || 'aluno').replace(/\s+/g, '_');
+            setFormContratoUrl(dataUrl);
+            setFormContratoNome(`Contrato_Fisico_${cleanName}_${today}.jpg`);
+            showToast('Foto do contrato físico capturada e vinculada com sucesso!');
+          } else {
+            setFormFoto(dataUrl);
+            showToast('Foto do aluno capturada com sucesso!');
+          }
+          setCameraTarget(null);
+        }}
+      />
+
+      {/* Modal Visualizador de Contrato */}
+      {viewingContract && (
+        <Modal
+          isOpen={true}
+          onClose={() => setViewingContract(null)}
+          title={`Contrato: ${viewingContract.alunoNome}`}
+          footerButtons={
+            <>
+              <button
+                className="btn btn-secondary"
+                onClick={() => handleDownloadContract(viewingContract.url, viewingContract.nome)}
+              >
+                Baixar Arquivo ({viewingContract.nome})
+              </button>
+              <button className="btn btn-primary" onClick={() => setViewingContract(null)}>
+                Fechar
+              </button>
+            </>
+          }
+        >
+          <div className="contract-viewer-content">
+            {viewingContract.url.startsWith('data:application/pdf') || viewingContract.nome.toLowerCase().endsWith('.pdf') ? (
+              <iframe
+                src={viewingContract.url}
+                title={`Contrato de ${viewingContract.alunoNome}`}
+                className="contract-iframe"
+              />
+            ) : viewingContract.url.startsWith('data:image/') || /\.(jpg|jpeg|png|webp)$/i.test(viewingContract.nome) ? (
+              <div className="contract-img-container">
+                <img src={viewingContract.url} alt="Contrato do Aluno" className="contract-full-img" />
+              </div>
+            ) : (
+              <div className="contract-fallback-box">
+                <p>Este formato de arquivo não pode ser visualizado diretamente no navegador.</p>
+                <button
+                  className="btn btn-primary"
+                  onClick={() => handleDownloadContract(viewingContract.url, viewingContract.nome)}
+                >
+                  Baixar e Abrir Arquivo
+                </button>
+              </div>
+            )}
+          </div>
+        </Modal>
+      )}
 
       <style>{`
         .flex-header {
@@ -523,6 +962,100 @@ export const Alunos: React.FC<AlunosProps> = ({ showToast, triggerRefresh, onRef
           font-weight: 500;
           font-size: 0.85rem;
           white-space: nowrap;
+        }
+
+        /* Avatar do Aluno na Tabela */
+        .student-info-cell {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+        }
+
+        .student-avatar-wrap {
+          width: 44px;
+          height: 44px;
+          border-radius: 10px;
+          overflow: hidden;
+          background: rgba(255, 255, 255, 0.05);
+          border: 1px solid rgba(127, 86, 218, 0.3);
+          flex-shrink: 0;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+        }
+
+        .student-avatar-img {
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+        }
+
+        .student-avatar-placeholder {
+          font-size: 0.95rem;
+          font-weight: 700;
+          color: #a5b4fc;
+          background: linear-gradient(135deg, rgba(127, 86, 218, 0.3) 0%, rgba(99, 102, 241, 0.15) 100%);
+          width: 100%;
+          height: 100%;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+        }
+
+        .student-name-text {
+          font-size: 0.95rem;
+          color: #f8fafc;
+        }
+
+        .student-id-code {
+          font-size: 0.72rem;
+          color: var(--text-muted);
+          background: rgba(255, 255, 255, 0.04);
+          padding: 1px 5px;
+          border-radius: 4px;
+        }
+
+        .mod-tag {
+          font-size: 0.65rem;
+          background: rgba(0, 242, 254, 0.08);
+          color: var(--accent-cyan);
+          border: 1px solid rgba(0, 242, 254, 0.15);
+          padding: 2px 6px;
+          border-radius: 4px;
+          font-weight: bold;
+          text-transform: uppercase;
+        }
+
+        /* Badges de Contrato */
+        .contract-badge-btn {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 4px 10px;
+          border-radius: 6px;
+          font-size: 0.78rem;
+          font-weight: 600;
+          cursor: pointer;
+          border: 1px solid transparent;
+          transition: all 0.2s;
+        }
+
+        .contract-badge-btn.attached {
+          background: rgba(34, 197, 94, 0.15);
+          color: #4ade80;
+          border-color: rgba(34, 197, 94, 0.35);
+        }
+
+        .contract-badge-btn.attached:hover {
+          background: rgba(34, 197, 94, 0.25);
+          transform: translateY(-1px);
+          box-shadow: 0 2px 10px rgba(34, 197, 94, 0.25);
+        }
+
+        .contract-badge-empty {
+          font-size: 0.76rem;
+          color: var(--text-muted);
+          opacity: 0.7;
         }
 
         .actions-cell {
@@ -553,6 +1086,305 @@ export const Alunos: React.FC<AlunosProps> = ({ showToast, triggerRefresh, onRef
           border-color: rgba(0, 255, 135, 0.3) !important;
         }
 
+        /* Foto do Aluno dentro do Modal de Cadastro */
+        .student-photo-section {
+          display: flex;
+          align-items: center;
+          gap: 18px;
+          padding: 16px;
+          background: rgba(255, 255, 255, 0.02);
+          border: 1px solid rgba(255, 255, 255, 0.08);
+          border-radius: 12px;
+          margin-bottom: 18px;
+        }
+
+        .photo-preview-box {
+          width: 86px;
+          height: 86px;
+          border-radius: 16px;
+          overflow: hidden;
+          background: #090c15;
+          border: 2px solid rgba(127, 86, 218, 0.4);
+          box-shadow: 0 0 20px rgba(127, 86, 218, 0.2);
+          flex-shrink: 0;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+        }
+
+        .photo-avatar-img {
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+        }
+
+        .photo-placeholder-icon {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 4px;
+          color: var(--text-muted);
+          font-size: 0.7rem;
+        }
+
+        .photo-controls {
+          flex: 1;
+        }
+
+        .photo-controls-title {
+          font-weight: 700;
+          font-size: 0.95rem;
+          color: #ffffff;
+        }
+
+        .photo-controls-desc {
+          margin: 3px 0 10px;
+          font-size: 0.78rem;
+          color: var(--text-muted);
+          line-height: 1.3;
+        }
+
+        .photo-buttons-row {
+          display: flex;
+          gap: 8px;
+          flex-wrap: wrap;
+        }
+
+        .btn-camera {
+          background: linear-gradient(135deg, #7f56da 0%, #6366f1 100%) !important;
+          font-weight: 600;
+        }
+
+        .btn-danger-ghost {
+          background: rgba(255, 71, 126, 0.1) !important;
+          color: #ff477e !important;
+          border: 1px solid rgba(255, 71, 126, 0.3) !important;
+        }
+
+        .btn-danger-ghost:hover {
+          background: rgba(255, 71, 126, 0.2) !important;
+        }
+
+        /* Seção do Contrato dentro do Modal */
+        .contract-form-section {
+          margin-top: 18px;
+          padding: 16px;
+          background: rgba(255, 255, 255, 0.02);
+          border: 1px solid rgba(255, 255, 255, 0.08);
+          border-radius: 12px;
+        }
+
+        .contract-section-header {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          margin-bottom: 12px;
+          flex-wrap: wrap;
+          gap: 6px;
+        }
+
+        .contract-title-wrap {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+        }
+
+        .contract-title-wrap h4 {
+          margin: 0;
+          font-size: 0.95rem;
+          color: #ffffff;
+        }
+
+        .contract-subtitle {
+          font-size: 0.78rem;
+          color: var(--text-muted);
+        }
+
+        .contract-options-panel {
+          width: 100%;
+        }
+
+        .contract-buttons-dual {
+          display: grid;
+          grid-template-columns: 1.2fr 1fr;
+          gap: 12px;
+        }
+
+        .contract-option-btn {
+          position: relative;
+          display: flex;
+          align-items: center;
+          gap: 14px;
+          padding: 16px;
+          border-radius: 12px;
+          cursor: pointer;
+          text-align: left;
+          transition: all 0.22s ease-out;
+          border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .contract-option-btn.camera-opt {
+          background: linear-gradient(135deg, rgba(34, 197, 94, 0.12) 0%, rgba(6, 78, 59, 0.25) 100%);
+          border-color: rgba(34, 197, 94, 0.35);
+        }
+
+        .contract-option-btn.camera-opt:hover {
+          background: linear-gradient(135deg, rgba(34, 197, 94, 0.2) 0%, rgba(6, 78, 59, 0.35) 100%);
+          border-color: rgba(34, 197, 94, 0.7);
+          transform: translateY(-2px);
+          box-shadow: 0 8px 24px rgba(34, 197, 94, 0.25);
+        }
+
+        .contract-option-btn.file-opt {
+          background: rgba(255, 255, 255, 0.03);
+          border-color: rgba(255, 255, 255, 0.12);
+        }
+
+        .contract-option-btn.file-opt:hover {
+          background: rgba(255, 255, 255, 0.06);
+          border-color: rgba(127, 86, 218, 0.5);
+          transform: translateY(-2px);
+          box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+        }
+
+        .cob-icon {
+          width: 48px;
+          height: 48px;
+          border-radius: 12px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          flex-shrink: 0;
+        }
+
+        .cob-icon.camera-bg {
+          background: rgba(34, 197, 94, 0.2);
+          color: #4ade80;
+          box-shadow: 0 0 16px rgba(34, 197, 94, 0.25);
+        }
+
+        .cob-icon.file-bg {
+          background: rgba(127, 86, 218, 0.2);
+          color: #c084fc;
+        }
+
+        .cob-text {
+          display: flex;
+          flex-direction: column;
+          gap: 3px;
+          flex: 1;
+        }
+
+        .cob-text strong {
+          font-size: 0.92rem;
+          color: #f8fafc;
+        }
+
+        .cob-text span {
+          font-size: 0.76rem;
+          color: var(--text-muted);
+          line-height: 1.3;
+        }
+
+        .cob-badge {
+          position: absolute;
+          top: -8px;
+          right: 12px;
+          background: #22c55e;
+          color: #052e16;
+          font-size: 0.65rem;
+          font-weight: 800;
+          text-transform: uppercase;
+          letter-spacing: 0.5px;
+          padding: 2px 8px;
+          border-radius: 10px;
+          box-shadow: 0 2px 8px rgba(34, 197, 94, 0.4);
+        }
+
+        @media (max-width: 680px) {
+          .contract-buttons-dual {
+            grid-template-columns: 1fr;
+          }
+        }
+
+        .contract-card-attached {
+          background: rgba(34, 197, 94, 0.06);
+          border: 1px solid rgba(34, 197, 94, 0.3);
+          border-radius: 10px;
+          padding: 14px 16px;
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          flex-wrap: wrap;
+          gap: 12px;
+        }
+
+        .contract-file-info {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+        }
+
+        .contract-icon-box {
+          width: 38px;
+          height: 38px;
+          border-radius: 8px;
+          background: rgba(34, 197, 94, 0.15);
+          display: flex;
+          align-items: center;
+          justify-content: center;
+        }
+
+        .contract-filename {
+          font-weight: 600;
+          font-size: 0.88rem;
+          color: #f8fafc;
+          display: block;
+        }
+
+        .contract-status-tag {
+          font-size: 0.72rem;
+          color: #4ade80;
+        }
+
+        .contract-actions {
+          display: flex;
+          gap: 6px;
+          flex-wrap: wrap;
+        }
+
+        /* Modal do Visualizador de Contrato */
+        .contract-viewer-content {
+          min-height: 480px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+        }
+
+        .contract-iframe {
+          width: 100%;
+          height: 520px;
+          border: none;
+          border-radius: 8px;
+          background: #ffffff;
+        }
+
+        .contract-img-container {
+          max-height: 520px;
+          overflow: auto;
+          text-align: center;
+        }
+
+        .contract-full-img {
+          max-width: 100%;
+          border-radius: 8px;
+        }
+
+        .contract-fallback-box {
+          text-align: center;
+          padding: 30px;
+        }
+
         /* Formulários do Modal */
         .form-row-2 {
           display: grid;
@@ -564,6 +1396,17 @@ export const Alunos: React.FC<AlunosProps> = ({ showToast, triggerRefresh, onRef
           display: grid;
           grid-template-columns: 1.2fr 1fr 1fr;
           gap: 16px;
+        }
+
+        .modalidades-checkboxes-grid {
+          display: grid;
+          grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+          gap: 10px;
+          padding: 12px;
+          background: var(--bg-input);
+          border: 1px solid var(--border-color);
+          border-radius: var(--border-radius-md);
+          margin-top: 4px;
         }
 
         /* Mobile card list */
@@ -590,8 +1433,14 @@ export const Alunos: React.FC<AlunosProps> = ({ showToast, triggerRefresh, onRef
           gap: 8px;
         }
 
+        .smc-header-left {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+        }
+
         .smc-info { display: flex; flex-direction: column; gap: 2px; }
-        .smc-name { font-size: 1rem; font-weight: 700; }
+        .smc-name { font-size: 1rem; font-weight: 700; color: #f8fafc; }
         .smc-id { font-size: 0.75rem; color: var(--text-muted); }
 
         .smc-details {
@@ -642,9 +1491,17 @@ export const Alunos: React.FC<AlunosProps> = ({ showToast, triggerRefresh, onRef
           .filter-selects {
             width: 100%;
           }
+          .student-photo-section {
+            flex-direction: column;
+            text-align: center;
+          }
+          .photo-buttons-row {
+            justify-content: center;
+          }
         }
       `}</style>
     </div>
   );
 };
+
 export default Alunos;

@@ -24,10 +24,18 @@ export async function ensureTables(): Promise<void> {
       data_ultimo_pagamento DATE,
       status                TEXT          NOT NULL DEFAULT 'Ativo',
       modalidades           TEXT[]        NOT NULL DEFAULT '{}',
+      foto                  TEXT,
+      contrato_url          TEXT,
+      contrato_nome         TEXT,
       created_at            TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
       updated_at            TIMESTAMPTZ   NOT NULL DEFAULT NOW()
     )
   `;
+
+  // Migrações idempotentes para bases de dados já criadas
+  await sql`ALTER TABLE students ADD COLUMN IF NOT EXISTS foto TEXT;`;
+  await sql`ALTER TABLE students ADD COLUMN IF NOT EXISTS contrato_url TEXT;`;
+  await sql`ALTER TABLE students ADD COLUMN IF NOT EXISTS contrato_nome TEXT;`;
 
   await sql`
     CREATE TABLE IF NOT EXISTS attendance (
@@ -88,6 +96,15 @@ export async function ensureTables(): Promise<void> {
       bot_token   TEXT,
       chat_id     TEXT,
       enabled     BOOLEAN NOT NULL DEFAULT FALSE,
+      updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+
+  await sql`
+    CREATE TABLE IF NOT EXISTS instagram_cache (
+      id          INTEGER PRIMARY KEY DEFAULT 1,
+      posts       JSONB NOT NULL DEFAULT '[]'::jsonb,
+      reels       JSONB NOT NULL DEFAULT '[]'::jsonb,
       updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `;

@@ -22,7 +22,10 @@ export const handler: Handler = async (event) => {
           dia_vencimento              AS "diaVencimento",
           data_ultimo_pagamento::text AS "dataUltimoPagamento",
           status,
-          modalidades
+          modalidades,
+          foto,
+          contrato_url                AS "contratoUrl",
+          contrato_nome               AS "contratoNome"
         FROM students
         ORDER BY nome ASC
       `;
@@ -42,17 +45,22 @@ export const handler: Handler = async (event) => {
         dataUltimoPagamento: string | null;
         status: string;
         modalidades: string[];
+        foto?: string | null;
+        contratoUrl?: string | null;
+        contratoNome?: string | null;
       };
 
       await sql`
         INSERT INTO students
           (id, nome, telefone, data_cadastro, plano, valor_mensalidade,
-           dia_vencimento, data_ultimo_pagamento, status, modalidades, updated_at)
+           dia_vencimento, data_ultimo_pagamento, status, modalidades,
+           foto, contrato_url, contrato_nome, updated_at)
         VALUES (
           ${s.id}, ${s.nome}, ${s.telefone}, ${s.dataCadastro},
           ${s.plano}, ${s.valorMensalidade}, ${s.diaVencimento},
           ${s.dataUltimoPagamento ?? null}, ${s.status},
-          ${s.modalidades}, NOW()
+          ${s.modalidades}, ${s.foto ?? null}, ${s.contratoUrl ?? null},
+          ${s.contratoNome ?? null}, NOW()
         )
         ON CONFLICT (id) DO UPDATE SET
           nome                  = EXCLUDED.nome,
@@ -64,6 +72,9 @@ export const handler: Handler = async (event) => {
           data_ultimo_pagamento = EXCLUDED.data_ultimo_pagamento,
           status                = EXCLUDED.status,
           modalidades           = EXCLUDED.modalidades,
+          foto                  = EXCLUDED.foto,
+          contrato_url          = EXCLUDED.contrato_url,
+          contrato_nome         = EXCLUDED.contrato_nome,
           updated_at            = NOW()
       `;
 

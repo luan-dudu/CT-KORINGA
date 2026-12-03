@@ -16,6 +16,9 @@ export interface Student {
   dataUltimoPagamento: string | null; // YYYY-MM-DD
   status: 'Ativo' | 'Inativo' | 'Pendente';
   modalidades: string[];
+  foto?: string | null;            // Imagem Base64 / data URL da foto do aluno
+  contratoUrl?: string | null;     // Documento Base64 (PDF/imagem) ou link do contrato
+  contratoNome?: string | null;    // Nome do arquivo do contrato (ex: "contrato.pdf")
 }
 
 export interface Attendance {
