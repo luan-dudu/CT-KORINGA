@@ -2550,3 +2550,72 @@
     padding-bottom: 96px;
   }
 }
+
+/* ==========================================================================
+   AJUSTES MOBILE — evita conteúdo cortado em telas estreitas
+   ========================================================================== */
+.martial-spotlight-inner > * {
+  min-width: 0;
+}
+
+.mod-fight-card-actions {
+  flex-wrap: wrap;
+}
+
+.mod-fight-btn-wa {
+  min-width: 0;
+}
+
+@media (max-width: 600px) {
+  .pub-btn {
+    white-space: normal;
+    text-align: center;
+    max-width: 100%;
+  }
+
+  .pub-btn-lg {
+    padding: 14px 20px;
+    font-size: 0.98rem;
+  }
+
+  .martial-spotlight-arena {
+    padding: 20px 16px;
+    border-radius: 16px;
+  }
+
+  .martial-watermark-bg {
+    font-size: 6rem;
+  }
+
+  .martial-spotlight-actions,
+  .martial-spotlight-actions .pub-btn {
+    width: 100%;
+  }
+
+  .martial-gauges-panel {
+    padding: 16px;
+  }
+
+  .martial-gauges-top,
+  .martial-cardio-box {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .martial-gauge-header {
+    gap: 8px;
+  }
+
+  .mod-fight-btn-wa,
+  .mod-fight-btn-detail {
+    flex: 1 1 100%;
+  }
+
+  .mod-detail-modal-footer {
+    flex-direction: column;
+  }
+
+  .mod-detail-modal-footer .pub-btn {
+    width: 100%;
+  }
+}

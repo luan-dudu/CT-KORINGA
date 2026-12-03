@@ -7,7 +7,7 @@
  * - Envio de mensagens é sempre direto para api.telegram.org (externo)
  */
 
-import { getTelegramConfig, saveTelegramConfig, apiFetch } from '../db/api';
+import { getTelegramConfig, saveTelegramConfig, apiFetch, claimTelegramNotify, releaseTelegramNotify } from '../db/api';
 
 const TELEGRAM_LAST_NOTIFY_KEY = 'koringa_telegram_last_notify';
 
@@ -64,7 +64,7 @@ export const sendTelegramMessage = async (
 };
 
 /** Verifica e envia notificações de vencimento do dia */
-export const checkAndNotifyDuePayments = async (): Promise<{
+export const checkAndNotifyDuePayments = async (force = false): Promise<{
   success: boolean;
   message: string;
   count: number;
@@ -80,8 +80,22 @@ export const checkAndNotifyDuePayments = async (): Promise<{
   const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
   const lastNotify = localStorage.getItem(TELEGRAM_LAST_NOTIFY_KEY);
 
-  if (lastNotify === todayStr) {
+  if (!force && lastNotify === todayStr) {
     return { success: true, message: 'Notificações já foram enviadas hoje.', count: 0 };
+  }
+
+  // Trava no servidor: só o primeiro aparelho do dia envia automaticamente
+  if (!force) {
+    let claimed = false;
+    try {
+      claimed = await claimTelegramNotify();
+    } catch {
+      return { success: false, message: 'Não foi possível verificar envios do dia.', count: 0 };
+    }
+    if (!claimed) {
+      localStorage.setItem(TELEGRAM_LAST_NOTIFY_KEY, todayStr);
+      return { success: true, message: 'Notificações já foram enviadas hoje.', count: 0 };
+    }
   }
 
   // Busca alunos da API
@@ -98,6 +112,7 @@ export const checkAndNotifyDuePayments = async (): Promise<{
   try {
     students = await apiFetch<typeof students>('students');
   } catch {
+    if (!force) await releaseTelegramNotify().catch(() => undefined);
     return { success: false, message: 'Erro ao buscar alunos.', count: 0 };
   }
 
@@ -132,6 +147,9 @@ export const checkAndNotifyDuePayments = async (): Promise<{
 
   if (result.success) {
     localStorage.setItem(TELEGRAM_LAST_NOTIFY_KEY, todayStr);
+    if (force) await claimTelegramNotify().catch(() => undefined);
+  } else if (!force) {
+    await releaseTelegramNotify().catch(() => undefined);
   }
 
   return { ...result, count: dueStudents.length };
@@ -143,8 +161,7 @@ export const forceSendDuePayments = async (): Promise<{
   message: string;
   count: number;
 }> => {
-  localStorage.removeItem(TELEGRAM_LAST_NOTIFY_KEY);
-  return checkAndNotifyDuePayments();
+  return checkAndNotifyDuePayments(true);
 };
 
 /** Envia mensagem de teste para validar a configuração */

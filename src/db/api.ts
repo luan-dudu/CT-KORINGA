@@ -255,3 +255,17 @@ export const saveSettings = async (settings: Partial<AppSettings>): Promise<void
     body: JSON.stringify(settings),
   });
 };
+
+/** Reserva o envio automático de cobranças do dia (só um aparelho envia por dia). */
+export const claimTelegramNotify = async (): Promise<boolean> => {
+  const res = await apiFetch<{ claimed: boolean }>('settings', {
+    method: 'POST',
+    body: JSON.stringify({ action: 'claimTelegramNotify' }),
+  });
+  return res.claimed;
+};
+
+/** Libera a reserva do dia (ex.: quando o envio falhou). */
+export const releaseTelegramNotify = async (): Promise<void> => {
+  await apiFetch('settings', { method: 'POST', body: JSON.stringify({ action: 'releaseTelegramNotify' }) });
+};

@@ -723,3 +723,17 @@ select.form-control {
 .consent-check strong {
   color: var(--text-primary, #fff);
 }
+
+/* Mobile: valores dos cards não quebram ("R$" separado do número) e último card ímpar ocupa a linha toda */
+@media (max-width: 768px) {
+  .dashboard-grid > .stat-card:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+
+  .dashboard-grid .stat-card-value {
+    font-size: clamp(1.25rem, 6.2vw, 2rem);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}

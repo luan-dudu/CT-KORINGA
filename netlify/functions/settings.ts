@@ -1,5 +1,5 @@
 import type { Handler } from '@netlify/functions';
-import { sql, ensureTables, jsonResponse, parseRequest, requireAuth } from './db';
+import { sql, ensureTables, jsonResponse, parseRequest, requireAuth, todayBR } from './db';
 
 /** Chaves que o painel pode ler/gravar */
 const ALLOWED = ['geminiApiKey', 'geminiModel'] as const;
@@ -23,6 +23,27 @@ export const handler: Handler = async (event) => {
       // Permite definir a chave também pela variável de ambiente do Netlify
       if (!out.geminiApiKey && process.env.GEMINI_API_KEY) out.geminiApiKey = process.env.GEMINI_API_KEY;
       return jsonResponse(out);
+    }
+
+    if (method === 'POST' && (body as { action?: string }).action) {
+      // Controle diário do envio automático de cobranças no Telegram — fica no servidor
+      // para que cada aparelho/navegador não reenvie as mesmas cobranças no mesmo dia.
+      const action = (body as { action?: string }).action;
+      const today = todayBR();
+      if (action === 'claimTelegramNotify') {
+        const rows = await sql`
+          INSERT INTO app_settings (key, value, updated_at) VALUES ('telegramLastNotify', ${today}, NOW())
+          ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
+          WHERE app_settings.value IS DISTINCT FROM EXCLUDED.value
+          RETURNING key
+        `;
+        return jsonResponse({ claimed: rows.length > 0, today });
+      }
+      if (action === 'releaseTelegramNotify') {
+        await sql`UPDATE app_settings SET value = NULL, updated_at = NOW() WHERE key = 'telegramLastNotify' AND value = ${today}`;
+        return jsonResponse({ success: true });
+      }
+      return jsonResponse({ error: 'Ação inválida' }, 400);
     }
 
     if (method === 'POST') {
