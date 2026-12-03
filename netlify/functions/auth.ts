@@ -1,11 +1,26 @@
 import type { Handler } from '@netlify/functions';
 import { timingSafeEqual } from 'node:crypto';
-import { jsonResponse, parseRequest, createToken } from './db';
+import { sql, ensureTables, jsonResponse, parseRequest, createToken } from './db';
+
+const MAX_FAILURES = 8; // tentativas erradas por IP...
+const WINDOW_MINUTES = 15; // ...dentro desta janela
 
 function safeEqual(a: string, b: string): boolean {
   const ab = Buffer.from(a);
   const bb = Buffer.from(b);
   return ab.length === bb.length && timingSafeEqual(ab, bb);
+}
+
+/** Contas aceitas: master (dono do sistema) e admin (recepção do CT), definidas nas variáveis de ambiente */
+function accounts() {
+  const list: { email: string; password: string; role: 'master' | 'admin' }[] = [];
+  if (process.env.MASTER_EMAIL && process.env.MASTER_PASSWORD) {
+    list.push({ email: process.env.MASTER_EMAIL, password: process.env.MASTER_PASSWORD, role: 'master' });
+  }
+  if (process.env.ADMIN_EMAIL && process.env.ADMIN_PASSWORD) {
+    list.push({ email: process.env.ADMIN_EMAIL, password: process.env.ADMIN_PASSWORD, role: 'admin' });
+  }
+  return list;
 }
 
 // POST /api/auth — valida credenciais no servidor e devolve um token assinado
@@ -15,21 +30,46 @@ export const handler: Handler = async (event) => {
   const { method, body } = parseRequest(event);
   if (method !== 'POST') return jsonResponse({ error: 'Método não suportado' }, 405);
 
-  const adminEmail = process.env.ADMIN_EMAIL;
-  const adminPassword = process.env.ADMIN_PASSWORD;
-  if (!adminEmail || !adminPassword) {
-    return jsonResponse({ error: 'Login não configurado no servidor' }, 500);
+  const list = accounts();
+  if (list.length === 0) return jsonResponse({ error: 'Login não configurado no servidor' }, 500);
+
+  try {
+    await ensureTables();
+    const ip =
+      event.headers['x-nf-client-connection-ip'] ??
+      event.headers['x-forwarded-for']?.split(',')[0]?.trim() ??
+      'desconhecido';
+
+    const [{ failures }] = await sql`
+      SELECT COUNT(*)::int AS failures FROM login_attempts
+      WHERE ip = ${ip} AND created_at > NOW() - make_interval(mins => ${WINDOW_MINUTES})
+    `;
+    if (failures >= MAX_FAILURES) {
+      return jsonResponse({ error: `Muitas tentativas. Aguarde ${WINDOW_MINUTES} minutos e tente novamente.` }, 429);
+    }
+
+    const { email, password } = body as { email?: string; password?: string };
+    const givenEmail = String(email ?? '').trim().toLowerCase();
+    const givenPass = String(password ?? '');
+
+    // Compara com todas as contas (tempo constante, sem revelar qual campo errou)
+    let match: (typeof list)[number] | null = null;
+    for (const acc of list) {
+      const ok = safeEqual(givenEmail, acc.email.trim().toLowerCase()) && safeEqual(givenPass, acc.password);
+      if (ok && !match) match = acc;
+    }
+
+    if (!match) {
+      await sql`INSERT INTO login_attempts (ip) VALUES (${ip})`;
+      await sql`DELETE FROM login_attempts WHERE created_at < NOW() - INTERVAL '1 day'`;
+      await new Promise((r) => setTimeout(r, 600));
+      return jsonResponse({ error: 'E-mail ou senha incorretos!' }, 401);
+    }
+
+    await sql`DELETE FROM login_attempts WHERE ip = ${ip}`;
+    return jsonResponse({ token: createToken(match.email, match.role), role: match.role });
+  } catch (err) {
+    console.error('[auth]', err);
+    return jsonResponse({ error: 'Erro interno do servidor' }, 500);
   }
-
-  const { email, password } = body as { email?: string; password?: string };
-  const emailOk = safeEqual(String(email ?? '').trim().toLowerCase(), adminEmail.trim().toLowerCase());
-  const passOk = safeEqual(String(password ?? ''), adminPassword);
-
-  if (!emailOk || !passOk) {
-    // Pequeno atraso para dificultar tentativa e erro
-    await new Promise((r) => setTimeout(r, 600));
-    return jsonResponse({ error: 'E-mail ou senha incorretos!' }, 401);
-  }
-
-  return jsonResponse({ token: createToken(adminEmail) });
 };

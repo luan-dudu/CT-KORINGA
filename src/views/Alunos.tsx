@@ -4,7 +4,9 @@ import {
   saveStudent,
   deleteStudent,
   recordPayment,
+  getStudentContract,
 } from '../db/api';
+import { compressImage, dataUrlSize, PHOTO_MAX_DIM, CONTRACT_MAX_DIM, CONTRACT_MAX_BYTES } from '../utils/image';
 import { getLocalDateString, type Student } from '../db/localDb';
 import { Modal } from '../components/Modal';
 import { CameraCaptureModal } from '../components/CameraCaptureModal';
@@ -37,6 +39,29 @@ export const Alunos: React.FC<AlunosProps> = ({ showToast, triggerRefresh, onRef
   const [formFoto, setFormFoto] = useState<string | null>(null);
   const [formContratoUrl, setFormContratoUrl] = useState<string | null>(null);
   const [formContratoNome, setFormContratoNome] = useState<string | null>(null);
+  // true quando o contrato foi trocado/removido no formulário (só então é reenviado ao servidor)
+  const [contratoAlterado, setContratoAlterado] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+
+  const setContrato = (url: string | null, nome: string | null) => {
+    setFormContratoUrl(url);
+    setFormContratoNome(nome);
+    setContratoAlterado(true);
+  };
+
+  /** Abre o contrato de um aluno da lista, baixando o arquivo só agora */
+  const openStudentContract = async (student: Student) => {
+    try {
+      const { contratoUrl, contratoNome } = await getStudentContract(student.id);
+      if (!contratoUrl) {
+        showToast('Este aluno não tem contrato anexado.', true);
+        return;
+      }
+      setViewingContract({ url: contratoUrl, nome: contratoNome || 'contrato.pdf', alunoNome: student.nome });
+    } catch {
+      showToast('Erro ao carregar o contrato.', true);
+    }
+  };
 
   // Modais auxiliares: Câmera (Foto ou Contrato Físico) e Visualização de Contrato
   const [cameraTarget, setCameraTarget] = useState<'foto' | 'contrato' | null>(null);
@@ -98,6 +123,7 @@ export const Alunos: React.FC<AlunosProps> = ({ showToast, triggerRefresh, onRef
     setFormFoto(null);
     setFormContratoUrl(null);
     setFormContratoNome(null);
+    setContratoAlterado(false);
     setIsModalOpen(true);
   };
 
@@ -113,9 +139,16 @@ export const Alunos: React.FC<AlunosProps> = ({ showToast, triggerRefresh, onRef
     setFormStatus(student.status === 'Inativo' ? 'Inativo' : 'Ativo');
     setFormModalidades(student.modalidades || []);
     setFormFoto(student.foto || null);
-    setFormContratoUrl(student.contratoUrl || null);
+    setFormContratoUrl(null);
     setFormContratoNome(student.contratoNome || null);
+    setContratoAlterado(false);
     setIsModalOpen(true);
+    // Carrega o contrato existente em segundo plano para poder visualizar no formulário
+    if (student.temContrato) {
+      getStudentContract(student.id)
+        .then(({ contratoUrl }) => setFormContratoUrl((atual) => atual ?? contratoUrl))
+        .catch(() => showToast('Não foi possível carregar o contrato atual.', true));
+    }
   };
 
   // Upload de Foto via Arquivo
@@ -129,34 +162,13 @@ export const Alunos: React.FC<AlunosProps> = ({ showToast, triggerRefresh, onRef
     }
 
     const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        const img = new Image();
-        img.onload = () => {
-          const canvas = document.createElement('canvas');
-          const maxDim = 800;
-          let w = img.width;
-          let h = img.height;
-          if (w > maxDim || h > maxDim) {
-            if (w > h) {
-              h = Math.round((h * maxDim) / w);
-              w = maxDim;
-            } else {
-              w = Math.round((w * maxDim) / h);
-              h = maxDim;
-            }
-          }
-          canvas.width = w;
-          canvas.height = h;
-          const ctx = canvas.getContext('2d');
-          if (ctx) {
-            ctx.drawImage(img, 0, 0, w, h);
-            const optimized = canvas.toDataURL('image/jpeg', 0.85);
-            setFormFoto(optimized);
-            showToast('Foto do aluno carregada com sucesso!');
-          }
-        };
-        img.src = reader.result;
+    reader.onload = async () => {
+      if (typeof reader.result !== 'string') return;
+      try {
+        setFormFoto(await compressImage(reader.result, PHOTO_MAX_DIM, 0.82));
+        showToast('Foto do aluno carregada com sucesso!');
+      } catch {
+        showToast('Não foi possível ler esta imagem.', true);
       }
     };
     reader.readAsDataURL(file);
@@ -168,18 +180,27 @@ export const Alunos: React.FC<AlunosProps> = ({ showToast, triggerRefresh, onRef
     const file = e.target.files?.[0];
     if (!file) return;
 
-    // Limite de 8MB para base64 seguro
-    if (file.size > 8 * 1024 * 1024) {
-      showToast('O arquivo do contrato deve ter no máximo 8MB.', true);
+    const isImage = file.type.startsWith('image/');
+    // Imagens são comprimidas; PDF/DOC precisam caber no limite de envio do servidor
+    if (!isImage && file.size > CONTRACT_MAX_BYTES) {
+      showToast('O arquivo do contrato deve ter no máximo 4MB. Dica: fotografe o contrato ou comprima o PDF.', true);
       return;
     }
 
     const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setFormContratoUrl(reader.result);
-        setFormContratoNome(file.name);
-        showToast(`Contrato "${file.name}" anexado!`);
+    reader.onload = async () => {
+      if (typeof reader.result !== 'string') return;
+      try {
+        const url = isImage ? await compressImage(reader.result, CONTRACT_MAX_DIM, 0.8) : reader.result;
+        if (dataUrlSize(url) > CONTRACT_MAX_BYTES) {
+          showToast('O contrato ficou grande demais (máx. 4MB).', true);
+          return;
+        }
+        const nome = isImage ? file.name.replace(/\.[^.]+$/, '') + '.jpg' : file.name;
+        setContrato(url, nome);
+        showToast(`Contrato "${nome}" anexado!`);
+      } catch {
+        showToast('Erro ao ler arquivo do contrato.', true);
       }
     };
     reader.onerror = () => {
@@ -220,17 +241,23 @@ export const Alunos: React.FC<AlunosProps> = ({ showToast, triggerRefresh, onRef
       status: formStatus === 'Inativo' ? 'Inativo' : 'Ativo',
       modalidades: formModalidades,
       foto: formFoto,
-      contratoUrl: formContratoUrl,
-      contratoNome: formContratoNome,
+      // Só envia o contrato se ele mudou (evita reenviar arquivos pesados a cada edição)
+      ...(contratoAlterado || !editingStudent
+        ? { contratoUrl: formContratoUrl, contratoNome: formContratoUrl ? formContratoNome : null }
+        : {}),
     };
 
+    if (isSaving) return;
+    setIsSaving(true);
     try {
       await saveStudent(studentData);
       showToast(editingStudent ? 'Dados do aluno atualizados com sucesso!' : 'Aluno e contrato cadastrados com sucesso!');
       setIsModalOpen(false);
       onRefresh();
-    } catch {
-      showToast('Erro ao salvar aluno. Tente novamente.', true);
+    } catch (err) {
+      showToast(err instanceof Error && err.message !== 'Erro interno do servidor' ? `Erro ao salvar: ${err.message}` : 'Erro ao salvar aluno. Tente novamente.', true);
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -386,15 +413,11 @@ export const Alunos: React.FC<AlunosProps> = ({ showToast, triggerRefresh, onRef
                       
                       {/* Coluna de Contrato */}
                       <td>
-                        {student.contratoUrl ? (
+                        {student.temContrato ? (
                           <button
                             type="button"
                             className="contract-badge-btn attached"
-                            onClick={() => setViewingContract({
-                              url: student.contratoUrl!,
-                              nome: student.contratoNome || 'contrato.pdf',
-                              alunoNome: student.nome
-                            })}
+                            onClick={() => void openStudentContract(student)}
                             title={`Visualizar contrato: ${student.contratoNome || 'Anexo'}`}
                           >
                             <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
@@ -486,15 +509,11 @@ export const Alunos: React.FC<AlunosProps> = ({ showToast, triggerRefresh, onRef
                     <div className="smc-detail-row"><span className="smc-label">Últ. Pagamento</span><span className="smc-value">{student.dataUltimoPagamento ? student.dataUltimoPagamento.split('-').reverse().join('/') : '—'}</span></div>
                     <div className="smc-detail-row">
                       <span className="smc-label">Contrato</span>
-                      {student.contratoUrl ? (
+                      {student.temContrato ? (
                         <button
                           type="button"
                           className="contract-badge-btn attached"
-                          onClick={() => setViewingContract({
-                            url: student.contratoUrl!,
-                            nome: student.contratoNome || 'contrato.pdf',
-                            alunoNome: student.nome
-                          })}
+                          onClick={() => void openStudentContract(student)}
                         >
                           📄 Ver Contrato
                         </button>
@@ -539,8 +558,8 @@ export const Alunos: React.FC<AlunosProps> = ({ showToast, triggerRefresh, onRef
             <button className="btn btn-secondary" onClick={() => setIsModalOpen(false)}>
               Cancelar
             </button>
-            <button className="btn btn-primary" onClick={handleSubmit}>
-              {editingStudent ? 'Salvar Alterações' : 'Concluir Cadastro'}
+            <button className="btn btn-primary" onClick={handleSubmit} disabled={isSaving}>
+              {isSaving ? 'Salvando...' : editingStudent ? 'Salvar Alterações' : 'Concluir Cadastro'}
             </button>
           </>
         }
@@ -802,8 +821,7 @@ export const Alunos: React.FC<AlunosProps> = ({ showToast, triggerRefresh, onRef
                     type="button"
                     className="btn btn-sm btn-danger-ghost"
                     onClick={() => {
-                      setFormContratoUrl(null);
-                      setFormContratoNome(null);
+                      setContrato(null, null);
                     }}
                   >
                     Remover
@@ -877,18 +895,22 @@ export const Alunos: React.FC<AlunosProps> = ({ showToast, triggerRefresh, onRef
             : `Aluno: ${formNome || 'Novo Aluno'}`
         }
         studentName={formNome || 'Aluno'}
-        onCapture={(dataUrl) => {
-          if (cameraTarget === 'contrato') {
-            const today = getLocalDateString();
-            const cleanName = (formNome.trim() || 'aluno').replace(/\s+/g, '_');
-            setFormContratoUrl(dataUrl);
-            setFormContratoNome(`Contrato_Fisico_${cleanName}_${today}.jpg`);
-            showToast('Foto do contrato físico capturada e vinculada com sucesso!');
-          } else {
-            setFormFoto(dataUrl);
-            showToast('Foto do aluno capturada com sucesso!');
-          }
+        onCapture={async (dataUrl) => {
+          const target = cameraTarget;
           setCameraTarget(null);
+          try {
+            if (target === 'contrato') {
+              const today = getLocalDateString();
+              const cleanName = (formNome.trim() || 'aluno').replace(/\s+/g, '_');
+              setContrato(await compressImage(dataUrl, CONTRACT_MAX_DIM, 0.8), `Contrato_Fisico_${cleanName}_${today}.jpg`);
+              showToast('Foto do contrato físico capturada e vinculada com sucesso!');
+            } else {
+              setFormFoto(await compressImage(dataUrl, PHOTO_MAX_DIM, 0.82));
+              showToast('Foto do aluno capturada com sucesso!');
+            }
+          } catch {
+            showToast('Erro ao processar a imagem capturada.', true);
+          }
         }}
       />
 

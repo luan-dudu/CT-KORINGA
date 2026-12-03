@@ -19,6 +19,7 @@ export interface Student {
   foto?: string | null;            // Imagem Base64 / data URL da foto do aluno
   contratoUrl?: string | null;     // Documento Base64 (PDF/imagem) ou link do contrato
   contratoNome?: string | null;    // Nome do arquivo do contrato (ex: "contrato.pdf")
+  temContrato?: boolean;           // A listagem não traz o arquivo, só indica se existe
 }
 
 export interface Attendance {

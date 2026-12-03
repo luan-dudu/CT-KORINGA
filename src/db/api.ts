@@ -73,7 +73,7 @@ export async function apiFetch<T>(
 
   if (!res.ok) {
     const err = await res.json().catch(() => ({ error: res.statusText }));
-    throw new Error(err.error ?? 'Erro desconhecido na API');
+    throw new Error(err.error ?? err.message ?? 'Erro desconhecido na API');
   }
 
   return res.json() as Promise<T>;
@@ -100,6 +100,12 @@ export const saveStudent = async (student: Student): Promise<void> => {
     body: JSON.stringify(student),
   });
 };
+
+/** Baixa o contrato de um aluno sob demanda (a listagem não inclui o arquivo) */
+export const getStudentContract = (
+  id: string
+): Promise<{ contratoUrl: string | null; contratoNome: string | null }> =>
+  apiFetch(`students?id=${encodeURIComponent(id)}&contrato=1`);
 
 export const deleteStudent = async (id: string): Promise<void> => {
   await apiFetch<{ success: boolean }>(`students?id=${encodeURIComponent(id)}`, {
@@ -197,3 +203,27 @@ export const saveTelegramConfig = async (config: TelegramConfig): Promise<void> 
     body: JSON.stringify(config),
   });
 };
+
+// ─── Instagram (painel admin) ──────────────────────────────────────────────
+
+export interface InstagramAdminStatus {
+  source: 'api' | 'manual' | 'default';
+  hasToken: boolean;
+  lastError: string | null;
+  lastUpdated: string;
+  tokenRefreshedAt: string | null;
+  posts: { id: string; imageUrl: string; caption: string; permalink: string }[];
+  reels: { id: string; permalink: string; title: string }[];
+}
+
+export const getInstagramAdminStatus = (): Promise<InstagramAdminStatus> =>
+  apiFetch<InstagramAdminStatus>('instagram-feed?admin=1');
+
+export const instagramAction = (
+  action: 'setToken' | 'removeToken' | 'sync' | 'saveReels' | 'reset',
+  data: Record<string, unknown> = {}
+): Promise<{ success: boolean; message: string }> =>
+  apiFetch<{ success: boolean; message: string }>('instagram-feed', {
+    method: 'POST',
+    body: JSON.stringify({ action, ...data }),
+  });

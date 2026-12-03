@@ -14,6 +14,17 @@ export const handler: Handler = async (event) => {
 
     // GET /api/students — lista todos os alunos
     if (method === 'GET') {
+      // GET /api/students?id=1001&contrato=1 — baixa apenas o contrato (arquivo pesado) sob demanda
+      const qs = event.queryStringParameters ?? {};
+      if (qs.id && qs.contrato === '1') {
+        const [row] = await sql`
+          SELECT contrato_url AS "contratoUrl", contrato_nome AS "contratoNome"
+          FROM students WHERE id = ${qs.id}
+        `;
+        if (!row) return jsonResponse({ error: 'Aluno não encontrado' }, 404);
+        return jsonResponse(row);
+      }
+
       const rows = await sql`
         SELECT
           id,
@@ -27,7 +38,7 @@ export const handler: Handler = async (event) => {
           status,
           modalidades,
           foto,
-          contrato_url                AS "contratoUrl",
+          (contrato_url IS NOT NULL)  AS "temContrato",
           contrato_nome               AS "contratoNome"
         FROM students
         ORDER BY nome ASC
@@ -53,6 +64,12 @@ export const handler: Handler = async (event) => {
         contratoNome?: string | null;
       };
 
+      if (!s.id || !String(s.nome ?? '').trim()) {
+        return jsonResponse({ error: 'Matrícula e nome são obrigatórios' }, 400);
+      }
+      // Se o contrato não veio no corpo, mantém o que já está salvo
+      const keepContract = !('contratoUrl' in s);
+
       await sql`
         INSERT INTO students
           (id, nome, telefone, data_cadastro, plano, valor_mensalidade,
@@ -76,8 +93,8 @@ export const handler: Handler = async (event) => {
           status                = EXCLUDED.status,
           modalidades           = EXCLUDED.modalidades,
           foto                  = EXCLUDED.foto,
-          contrato_url          = EXCLUDED.contrato_url,
-          contrato_nome         = EXCLUDED.contrato_nome,
+          contrato_url          = CASE WHEN ${keepContract} THEN students.contrato_url ELSE EXCLUDED.contrato_url END,
+          contrato_nome         = CASE WHEN ${keepContract} THEN students.contrato_nome ELSE EXCLUDED.contrato_nome END,
           updated_at            = NOW()
       `;
 

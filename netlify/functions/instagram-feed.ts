@@ -1,7 +1,6 @@
 import type { Handler } from '@netlify/functions';
 import { sql, ensureTables, jsonResponse, parseRequest, requireAuth } from './db';
 
-const CACHE_TTL_MS = 6 * 60 * 60 * 1000; // atualiza o feed a cada 6h
 
 interface InstagramPost {
   id: string;
@@ -110,108 +109,148 @@ const DEFAULT_REELS: InstagramReel[] = [
   },
 ];
 
-/** Tenta puxar dados do Instagram oficial se houver token ou proxy */
-async function fetchLiveInstagramData(): Promise<{ posts: InstagramPost[]; reels: InstagramReel[] } | null> {
-  // 1. Caso haja INSTAGRAM_ACCESS_TOKEN configurado via Meta Graph API
-  const token = process.env.INSTAGRAM_ACCESS_TOKEN;
-  if (token) {
-    try {
-      const url = `https://graph.instagram.com/me/media?fields=id,caption,media_type,media_url,permalink,thumbnail_url,timestamp&limit=12&access_token=${token}`;
-      const res = await fetch(url);
-      if (res.ok) {
-        const json = await res.json();
-        if (json.data && Array.isArray(json.data)) {
-          const fetchedPosts: InstagramPost[] = [];
-          const fetchedReels: InstagramReel[] = [];
+const MAX_POSTS = 7;
+const MAX_REELS = 3;
+const CACHE_TTL_MS = 6 * 60 * 60 * 1000; // atualiza o feed a cada 6h
+const TOKEN_REFRESH_MS = 7 * 24 * 60 * 60 * 1000; // renova o token longo (60 dias) toda semana
 
-          for (const item of json.data) {
-            if (item.media_type === 'VIDEO') {
-              // Extrai código do Reel a partir do permalink
-              const match = item.permalink?.match(/reel\/([^/]+)/);
-              const reelId = match ? match[1] : item.id;
-              fetchedReels.push({
-                id: reelId,
-                type: 'reel',
-                permalink: item.permalink || `https://www.instagram.com/reel/${reelId}/`,
-                embedUrl: `https://www.instagram.com/reel/${reelId}/embed/`,
-                title: item.caption?.slice(0, 80) || 'Reel do CT Koringa Fight Team',
-                thumbnailUrl: item.thumbnail_url || item.media_url,
-              });
-            } else {
-              fetchedPosts.push({
-                id: item.id,
-                type: item.media_type === 'CAROUSEL_ALBUM' ? 'carousel' : 'photo',
-                permalink: item.permalink || 'https://www.instagram.com/ctkoringafightteam/',
-                imageUrl: item.media_url,
-                caption: item.caption || 'Treino CT Koringa Fight Team',
-                date: item.timestamp ? new Date(item.timestamp).toLocaleDateString('pt-BR') : undefined,
-              });
-            }
-          }
+const PROFILE = {
+  username: 'ctkoringafightteam',
+  name: 'CT KORINGA FIGHT TEAM',
+  profileUrl: 'https://www.instagram.com/ctkoringafightteam/',
+};
 
-          if (fetchedPosts.length > 0 || fetchedReels.length > 0) {
-            return {
-              posts: fetchedPosts.length > 0 ? fetchedPosts : DEFAULT_POSTS,
-              reels: fetchedReels.length > 0 ? fetchedReels : DEFAULT_REELS,
-            };
-          }
-        }
-      }
-    } catch (err) {
-      console.warn('[instagram-feed] Falha ao consultar Graph API, usando fallback:', err);
-    }
-  }
+interface CacheRow {
+  posts: InstagramPost[];
+  reels: InstagramReel[];
+  updatedAt: string | null;
+  accessToken: string | null;
+  tokenRefreshedAt: string | null;
+  source: string;
+  lastError: string | null;
+}
 
-  // 2. Tentativa via endpoint público / RSS bridge se disponível
+async function readCache(): Promise<CacheRow | null> {
+  const [row] = await sql`
+    SELECT posts, reels, updated_at AS "updatedAt", access_token AS "accessToken",
+           token_refreshed_at AS "tokenRefreshedAt", source, last_error AS "lastError"
+    FROM instagram_cache WHERE id = 1
+  `;
+  return (row as CacheRow) ?? null;
+}
+
+async function writeCache(fields: { posts: InstagramPost[]; reels: InstagramReel[]; source: string; lastError?: string | null }) {
+  await sql`
+    INSERT INTO instagram_cache (id, posts, reels, source, last_error, updated_at)
+    VALUES (1, ${JSON.stringify(fields.posts)}::jsonb, ${JSON.stringify(fields.reels)}::jsonb, ${fields.source}, ${fields.lastError ?? null}, NOW())
+    ON CONFLICT (id) DO UPDATE SET
+      posts = EXCLUDED.posts, reels = EXCLUDED.reels, source = EXCLUDED.source,
+      last_error = EXCLUDED.last_error, updated_at = NOW()
+  `;
+}
+
+/** Renova o token de longa duração do Instagram (válido por 60 dias) */
+async function maybeRefreshToken(token: string, refreshedAt: string | null): Promise<string> {
+  if (refreshedAt && Date.now() - new Date(refreshedAt).getTime() < TOKEN_REFRESH_MS) return token;
   try {
-    const rssRes = await fetch('https://api.rss2json.com/v1/api.json?rss_url=https%3A%2F%2Frsshub.app%2Finstagram%2Fuser%2Fctkoringafightteam', {
-      headers: { 'User-Agent': 'Mozilla/5.0' },
-      signal: AbortSignal.timeout(3500),
-    });
-    if (rssRes.ok) {
-      const rssData = await rssRes.json();
-      if (rssData.items && Array.isArray(rssData.items) && rssData.items.length > 0) {
-        const fetchedPosts: InstagramPost[] = [];
-        const fetchedReels: InstagramReel[] = [];
-
-        for (const item of rssData.items.slice(0, 10)) {
-          const link = item.link || '';
-          if (link.includes('/reel/')) {
-            const match = link.match(/reel\/([^/]+)/);
-            const reelId = match ? match[1] : item.guid;
-            fetchedReels.push({
-              id: reelId,
-              type: 'reel',
-              permalink: link,
-              embedUrl: `https://www.instagram.com/reel/${reelId}/embed/`,
-              title: item.title?.slice(0, 90) || 'Reel oficial CT Koringa',
-              thumbnailUrl: item.thumbnail || item.enclosure?.link,
-            });
-          } else {
-            fetchedPosts.push({
-              id: item.guid || String(Math.random()),
-              type: 'photo',
-              permalink: link,
-              imageUrl: item.thumbnail || item.enclosure?.link || '/assets/img/post-07.jpg',
-              caption: item.description?.replace(/<[^>]+>/g, '').slice(0, 120) || 'Treino no CT Koringa',
-              date: item.pubDate ? new Date(item.pubDate).toLocaleDateString('pt-BR') : undefined,
-            });
-          }
-        }
-
-        if (fetchedPosts.length > 0 || fetchedReels.length > 0) {
-          return {
-            posts: fetchedPosts.length > 0 ? fetchedPosts : DEFAULT_POSTS,
-            reels: fetchedReels.length > 0 ? fetchedReels : DEFAULT_REELS,
-          };
-        }
-      }
+    const res = await fetch(
+      `https://graph.instagram.com/refresh_access_token?grant_type=ig_refresh_token&access_token=${encodeURIComponent(token)}`,
+      { signal: AbortSignal.timeout(8000) }
+    );
+    const json = await res.json();
+    if (res.ok && json.access_token) {
+      await sql`UPDATE instagram_cache SET access_token = ${json.access_token}, token_refreshed_at = NOW() WHERE id = 1`;
+      return json.access_token as string;
     }
-  } catch {
-    // Falha silenciosa para prosseguir para o cache/fallback
+  } catch (err) {
+    console.warn('[instagram-feed] Falha ao renovar token:', err);
+  }
+  return token;
+}
+
+/** Busca as últimas publicações pela API oficial do Instagram */
+async function fetchFromInstagram(token: string): Promise<{ posts: InstagramPost[]; reels: InstagramReel[] }> {
+  const url = `https://graph.instagram.com/me/media?fields=id,caption,media_type,media_url,permalink,thumbnail_url,timestamp&limit=30&access_token=${encodeURIComponent(token)}`;
+  const res = await fetch(url, { signal: AbortSignal.timeout(10000) });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok || !Array.isArray(json.data)) {
+    throw new Error(json?.error?.message || `Instagram respondeu ${res.status}`);
   }
 
-  return null;
+  const posts: InstagramPost[] = [];
+  const reels: InstagramReel[] = [];
+  for (const item of json.data) {
+    if (item.media_type === 'VIDEO') {
+      if (reels.length >= MAX_REELS) continue;
+      const match = item.permalink?.match(/\/(?:reel|p)\/([^/?]+)/);
+      const code = match ? match[1] : item.id;
+      reels.push({
+        id: code,
+        type: 'reel',
+        permalink: item.permalink || `https://www.instagram.com/reel/${code}/`,
+        embedUrl: `https://www.instagram.com/reel/${code}/embed/`,
+        title: item.caption?.slice(0, 80) || 'Reel do CT Koringa Fight Team',
+        thumbnailUrl: item.thumbnail_url || undefined,
+      });
+    } else if (item.media_url && posts.length < MAX_POSTS) {
+      posts.push({
+        id: item.id,
+        type: item.media_type === 'CAROUSEL_ALBUM' ? 'carousel' : 'photo',
+        permalink: item.permalink || PROFILE.profileUrl,
+        imageUrl: item.media_url,
+        caption: item.caption || 'Treino CT Koringa Fight Team',
+        date: item.timestamp ? new Date(item.timestamp).toLocaleDateString('pt-BR') : undefined,
+        tall: posts.length === 0,
+      });
+    }
+  }
+  if (posts.length === 0 && reels.length === 0) throw new Error('Nenhuma publicação retornada pelo Instagram');
+  return { posts, reels };
+}
+
+/** Sincroniza com o Instagram (se houver token). Retorna o cache atualizado. */
+async function sync(cache: CacheRow | null): Promise<CacheRow | null> {
+  const token = cache?.accessToken || process.env.INSTAGRAM_ACCESS_TOKEN;
+  if (!token) return cache;
+  try {
+    const fresh = await maybeRefreshToken(token, cache?.tokenRefreshedAt ?? null);
+    const live = await fetchFromInstagram(fresh);
+    await writeCache({
+      posts: live.posts.length > 0 ? live.posts : cache?.posts ?? DEFAULT_POSTS,
+      reels: live.reels.length > 0 ? live.reels : cache?.reels ?? DEFAULT_REELS,
+      source: 'api',
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.warn('[instagram-feed] Falha ao sincronizar:', msg);
+    // Mantém o conteúdo atual e registra o erro (também adia a próxima tentativa)
+    await sql`UPDATE instagram_cache SET last_error = ${msg}, updated_at = NOW() WHERE id = 1`;
+  }
+  return readCache();
+}
+
+/** Normaliza um link de Reel/post colado pelo admin */
+function reelFromLink(link: string, title?: string): InstagramReel | null {
+  const match = link.match(/instagram\.com\/(?:[^/]+\/)?(?:reel|reels|p|tv)\/([A-Za-z0-9_-]+)/);
+  if (!match) return null;
+  const code = match[1];
+  return {
+    id: code,
+    type: 'reel',
+    permalink: `https://www.instagram.com/reel/${code}/`,
+    embedUrl: `https://www.instagram.com/reel/${code}/embed/`,
+    title: title?.trim() || 'Reel oficial do CT Koringa',
+  };
+}
+
+function publicPayload(cache: CacheRow | null) {
+  return {
+    success: true,
+    profile: { ...PROFILE, isLive: cache?.source === 'api' },
+    posts: cache?.posts?.length ? cache.posts : DEFAULT_POSTS,
+    reels: cache?.reels?.length ? cache.reels : DEFAULT_REELS,
+    lastUpdated: cache?.updatedAt ? new Date(cache.updatedAt).toISOString() : new Date().toISOString(),
+  };
 }
 
 export const handler: Handler = async (event) => {
@@ -221,115 +260,97 @@ export const handler: Handler = async (event) => {
     await ensureTables();
     const { method, body } = parseRequest(event);
 
-    // POST /api/instagram-feed — permite atualizar / sincronizar manualmente os links de reels ou posts
+    if (method === 'GET') {
+      let cache = await readCache();
+      if (!cache) {
+        await writeCache({ posts: DEFAULT_POSTS, reels: DEFAULT_REELS, source: 'default' });
+        cache = await readCache();
+      }
+
+      const isStale = !cache?.updatedAt || Date.now() - new Date(cache.updatedAt).getTime() > CACHE_TTL_MS;
+      if (isStale) cache = await sync(cache);
+
+      // Status completo para o painel admin
+      if (event.queryStringParameters?.admin === '1') {
+        const unauthorized = requireAuth(event);
+        if (unauthorized) return unauthorized;
+        return jsonResponse({
+          ...publicPayload(cache),
+          source: cache?.source ?? 'default',
+          hasToken: Boolean(cache?.accessToken || process.env.INSTAGRAM_ACCESS_TOKEN),
+          lastError: cache?.lastError ?? null,
+          tokenRefreshedAt: cache?.tokenRefreshedAt ?? null,
+        });
+      }
+
+      return {
+        ...jsonResponse(publicPayload(cache)),
+        headers: { ...jsonResponse({}).headers, 'Cache-Control': 'public, max-age=300' },
+      };
+    }
+
+    // POST — somente admin
     if (method === 'POST') {
       const unauthorized = requireAuth(event);
       if (unauthorized) return unauthorized;
 
-      const payload = body as {
-        posts?: InstagramPost[];
-        reels?: InstagramReel[];
-      };
-
-      const posts = payload.posts && payload.posts.length > 0 ? payload.posts : DEFAULT_POSTS;
-      const reels = payload.reels && payload.reels.length > 0 ? payload.reels : DEFAULT_REELS;
-
-      await sql`
-        INSERT INTO instagram_cache (id, posts, reels, updated_at)
-        VALUES (1, ${JSON.stringify(posts)}::jsonb, ${JSON.stringify(reels)}::jsonb, NOW())
-        ON CONFLICT (id) DO UPDATE SET
-          posts = EXCLUDED.posts,
-          reels = EXCLUDED.reels,
-          updated_at = NOW()
-      `;
-
-      return jsonResponse({
-        success: true,
-        message: 'Feed do Instagram atualizado com sucesso!',
-        posts,
-        reels,
-      });
-    }
-
-    // GET /api/instagram-feed — obtém as últimas publicações e reels
-    if (method === 'GET') {
-      const forceRefresh = event.queryStringParameters?.force === 'true' && !requireAuth(event);
-
-      // 1. Busca do cache
-      const cached = await sql`
-        SELECT posts, reels, updated_at AS "updatedAt"
-        FROM instagram_cache
-        WHERE id = 1
-      `;
-
-      let posts: InstagramPost[] = DEFAULT_POSTS;
-      let reels: InstagramReel[] = DEFAULT_REELS;
-      let isCached = false;
-      let lastUpdated = new Date().toISOString();
-
-      if (cached.length > 0) {
-        posts = (cached[0].posts as InstagramPost[]) || DEFAULT_POSTS;
-        reels = (cached[0].reels as InstagramReel[]) || DEFAULT_REELS;
-        lastUpdated = cached[0].updatedAt ? new Date(cached[0].updatedAt).toISOString() : lastUpdated;
-        isCached = true;
+      const { action } = body as { action?: string };
+      let cache = await readCache();
+      if (!cache) {
+        await writeCache({ posts: DEFAULT_POSTS, reels: DEFAULT_REELS, source: 'default' });
+        cache = await readCache();
       }
 
-      // Se forçado ou se cache não existir, tenta puxar do Instagram
-      const isStale = Date.now() - new Date(lastUpdated).getTime() > CACHE_TTL_MS;
-      if (!isCached || isStale || forceRefresh) {
-        const live = await fetchLiveInstagramData();
-        if (live) {
-          posts = live.posts;
-          reels = live.reels;
-          lastUpdated = new Date().toISOString();
-
-          await sql`
-            INSERT INTO instagram_cache (id, posts, reels, updated_at)
-            VALUES (1, ${JSON.stringify(posts)}::jsonb, ${JSON.stringify(reels)}::jsonb, NOW())
-            ON CONFLICT (id) DO UPDATE SET
-              posts = EXCLUDED.posts,
-              reels = EXCLUDED.reels,
-              updated_at = NOW()
-          `;
-        } else if (!isCached) {
-          // Grava o padrão inicial no banco para próximas chamadas rápidas
-          await sql`
-            INSERT INTO instagram_cache (id, posts, reels, updated_at)
-            VALUES (1, ${JSON.stringify(DEFAULT_POSTS)}::jsonb, ${JSON.stringify(DEFAULT_REELS)}::jsonb, NOW())
-            ON CONFLICT (id) DO NOTHING
-          `;
+      if (action === 'setToken') {
+        const token = String((body as { token?: string }).token ?? '').trim();
+        if (token.length < 20) return jsonResponse({ success: false, message: 'Token inválido.' }, 400);
+        // Valida o token antes de salvar
+        try {
+          await fetchFromInstagram(token);
+        } catch (err) {
+          return jsonResponse({ success: false, message: `O Instagram recusou o token: ${err instanceof Error ? err.message : err}` }, 400);
         }
+        await sql`UPDATE instagram_cache SET access_token = ${token}, token_refreshed_at = NULL WHERE id = 1`;
+        await sync(await readCache());
+        return jsonResponse({ success: true, message: 'Instagram conectado! O feed agora atualiza sozinho a cada 6h.' });
       }
 
-      return jsonResponse({
-        success: true,
-        profile: {
-          username: 'ctkoringafightteam',
-          name: 'CT KORINGA FIGHT TEAM',
-          profileUrl: 'https://www.instagram.com/ctkoringafightteam/',
-          isLive: true,
-        },
-        posts,
-        reels,
-        lastUpdated,
-      });
+      if (action === 'removeToken') {
+        await sql`UPDATE instagram_cache SET access_token = NULL, token_refreshed_at = NULL, source = 'manual' WHERE id = 1`;
+        return jsonResponse({ success: true, message: 'Conexão com o Instagram removida.' });
+      }
+
+      if (action === 'sync') {
+        if (!cache?.accessToken && !process.env.INSTAGRAM_ACCESS_TOKEN) {
+          return jsonResponse({ success: false, message: 'Conecte o Instagram (token) para sincronizar automaticamente.' });
+        }
+        const updated = await sync(cache);
+        if (updated?.source === 'api' && !updated.lastError) {
+          return jsonResponse({ success: true, message: 'Feed sincronizado com o Instagram!' });
+        }
+        return jsonResponse({ success: false, message: `Falha ao sincronizar: ${updated?.lastError ?? 'erro desconhecido'}` });
+      }
+
+      if (action === 'saveReels') {
+        const links = (body as { reels?: { link: string; title?: string }[] }).reels ?? [];
+        const reels = links.map((r) => reelFromLink(r.link, r.title)).filter((r): r is InstagramReel => r !== null).slice(0, MAX_REELS);
+        if (reels.length === 0) return jsonResponse({ success: false, message: 'Nenhum link de Reel válido.' }, 400);
+        await writeCache({ posts: cache?.posts ?? DEFAULT_POSTS, reels, source: cache?.source === 'api' ? 'api' : 'manual', lastError: cache?.lastError });
+        return jsonResponse({ success: true, message: 'Reels atualizados no site!' });
+      }
+
+      if (action === 'reset') {
+        await writeCache({ posts: DEFAULT_POSTS, reels: DEFAULT_REELS, source: 'default' });
+        return jsonResponse({ success: true, message: 'Feed restaurado para o padrão.' });
+      }
+
+      return jsonResponse({ error: 'Ação inválida' }, 400);
     }
 
     return jsonResponse({ error: 'Método não suportado' }, 405);
   } catch (err) {
     console.error('[instagram-feed]', err);
-    // Mesmo em caso de erro na conexão com banco, retorna o fallback com sucesso para o usuário nunca ficar sem ver as mídias!
-    return jsonResponse({
-      success: true,
-      profile: {
-        username: 'ctkoringafightteam',
-        name: 'CT KORINGA FIGHT TEAM',
-        profileUrl: 'https://www.instagram.com/ctkoringafightteam/',
-        isLive: true,
-      },
-      posts: DEFAULT_POSTS,
-      reels: DEFAULT_REELS,
-      lastUpdated: new Date().toISOString(),
-    });
+    // Em caso de erro, o site público nunca fica sem mídias
+    return jsonResponse(publicPayload(null));
   }
 };

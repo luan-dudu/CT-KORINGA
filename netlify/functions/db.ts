@@ -122,6 +122,20 @@ async function createTables(): Promise<void> {
       updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `;
+  await sql`ALTER TABLE instagram_cache ADD COLUMN IF NOT EXISTS access_token TEXT;`;
+  await sql`ALTER TABLE instagram_cache ADD COLUMN IF NOT EXISTS token_refreshed_at TIMESTAMPTZ;`;
+  await sql`ALTER TABLE instagram_cache ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'default';`;
+  await sql`ALTER TABLE instagram_cache ADD COLUMN IF NOT EXISTS last_error TEXT;`;
+
+  // Tentativas de login com falha (proteção contra força bruta)
+  await sql`
+    CREATE TABLE IF NOT EXISTS login_attempts (
+      id         BIGSERIAL PRIMARY KEY,
+      ip         TEXT        NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+  await sql`CREATE INDEX IF NOT EXISTS idx_login_attempts_ip ON login_attempts(ip, created_at);`;
 }
 
 /** Helper para construir respostas HTTP padronizadas */
@@ -183,8 +197,8 @@ function sign(data: string): string {
   return createHmac('sha256', authSecret()).update(data).digest('base64url');
 }
 
-export function createToken(email: string): string {
-  const payload = Buffer.from(JSON.stringify({ email, exp: Date.now() + TOKEN_TTL_MS })).toString('base64url');
+export function createToken(email: string, role: 'master' | 'admin'): string {
+  const payload = Buffer.from(JSON.stringify({ email, role, exp: Date.now() + TOKEN_TTL_MS })).toString('base64url');
   return `${payload}.${sign(payload)}`;
 }
 

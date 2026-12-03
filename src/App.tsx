@@ -6,6 +6,7 @@ import { Presenca } from './views/Presenca';
 import { Loja } from './views/Loja';
 import { Financeiro } from './views/Financeiro';
 import { TelegramConfig } from './views/TelegramConfig';
+import { InstagramConfig } from './views/InstagramConfig';
 import { Login } from './views/Login';
 import { PublicSite } from './views/PublicSite';
 import { checkAndNotifyDuePayments } from './services/telegramService';
@@ -163,6 +164,8 @@ function App() {
             onRefresh={handleRefresh}
           />
         );
+      case 'instagram':
+        return <InstagramConfig showToast={showToast} />;
       case 'telegram':
         return (
           <TelegramConfig

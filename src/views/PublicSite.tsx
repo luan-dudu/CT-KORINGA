@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import './PublicSite.css';
+import { LegalModal, type LegalDoc } from './LegalModal';
 import {
   getInstagramFeed,
   type InstagramFeedResponse,
@@ -153,17 +154,33 @@ export const PublicSite: React.FC<PublicSiteProps> = ({ onOpenAdmin }) => {
 
   // Estados do Feed do Instagram
   const [instaFeed, setInstaFeed] = useState<InstagramFeedResponse | null>(null);
-  const [isLoadingFeed, setIsLoadingFeed] = useState(false);
 
-  const loadInstagram = async (force = false) => {
-    setIsLoadingFeed(true);
+
+  // Política de Privacidade / Termos (abre também por #privacidade e #termos)
+  const hashToDoc = (): LegalDoc | null => {
+    const h = window.location.hash.toLowerCase();
+    return h === '#privacidade' ? 'privacidade' : h === '#termos' ? 'termos' : null;
+  };
+  const [legalDoc, setLegalDoc] = useState<LegalDoc | null>(hashToDoc);
+  useEffect(() => {
+    const onHash = () => setLegalDoc(hashToDoc());
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+  const openLegal = (doc: LegalDoc) => {
+    setLegalDoc(doc);
+    window.history.replaceState(null, '', '#' + doc);
+  };
+  const closeLegal = () => {
+    setLegalDoc(null);
+    window.history.replaceState(null, '', window.location.pathname);
+  };
+
+  const loadInstagram = async () => {
     try {
-      const feed = await getInstagramFeed(force);
-      setInstaFeed(feed);
+      setInstaFeed(await getInstagramFeed());
     } catch (err) {
       console.warn('Erro ao carregar feed do Instagram:', err);
-    } finally {
-      setIsLoadingFeed(false);
     }
   };
 
@@ -821,22 +838,15 @@ export const PublicSite: React.FC<PublicSiteProps> = ({ onOpenAdmin }) => {
         <div className="public-wrap">
           <div className="section-head">
             <div className="insta-sync-header">
-              <span className="insta-live-pill">
-                <span className="insta-live-dot"></span>
-                Sincronizado ao Vivo &bull; @ctkoringafightteam
-              </span>
-              <button
-                type="button"
-                className="insta-refresh-btn"
-                onClick={() => void loadInstagram(true)}
-                disabled={isLoadingFeed}
-                title="Puxar as últimas publicações do Instagram agora"
+              <a
+                className="insta-live-pill"
+                href="https://www.instagram.com/ctkoringafightteam/"
+                target="_blank"
+                rel="noopener noreferrer"
               >
-                <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                  <path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2" />
-                </svg>
-                {isLoadingFeed ? 'Sincronizando...' : '↻ Atualizar do Instagram'}
-              </button>
+                <span className="insta-live-dot"></span>
+                {instaFeed?.profile.isLive ? 'Sincronizado com o Instagram' : 'Instagram'} &bull; @ctkoringafightteam
+              </a>
             </div>
             <h2>Dentro do <span className="gradient-title">Tatame</span></h2>
             <p>
@@ -1114,11 +1124,18 @@ export const PublicSite: React.FC<PublicSiteProps> = ({ onOpenAdmin }) => {
 
         <div className="public-wrap pub-footer-bottom">
           <span>&copy; {new Date().getFullYear()} CT Koringa Fight Team. Todos os direitos reservados.</span>
+          <span className="pub-footer-legal">
+            <a href="#privacidade" onClick={(e) => { e.preventDefault(); openLegal('privacidade'); }}>Política de Privacidade</a>
+            <span aria-hidden="true"> • </span>
+            <a href="#termos" onClick={(e) => { e.preventDefault(); openLegal('termos'); }}>Termos de Uso</a>
+          </span>
           <span>
             Desenvolvido por <span style={{ color: '#c084fc', fontWeight: 600 }}>LEB TECH CO</span>
           </span>
         </div>
       </footer>
+
+      {legalDoc && <LegalModal doc={legalDoc} onClose={closeLegal} onSwitch={openLegal} />}
 
       {/* Botão Flutuante do WhatsApp */}
       <a
