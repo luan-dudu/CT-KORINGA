@@ -47,6 +47,15 @@ O arquivo sai em `android/app/build/outputs/apk/debug/app-debug.apk`. Para insta
 1. Mande o arquivo para o celular (WhatsApp, Drive ou cabo).
 2. Abra o arquivo e permita "instalar apps desconhecidos".
 
+### Distribuir para testadores (Firebase App Distribution, sem loja)
+Projeto Firebase **ct-koringa-app** (conta luanbalbino@gmail.com).
+```bash
+npm run android:apk
+npx firebase-tools appdistribution:distribute android/app/build/outputs/apk/debug/app-debug.apk   --app 1:88959406602:android:a07140db15eea3e3e205f3 --project ct-koringa-app   --testers "email1@gmail.com,email2@gmail.com" --release-notes "o que mudou"
+```
+Cada testador recebe um e-mail do Google com o link para instalar.
+Antes de cada nova distribuição, aumente o `versionCode` (ver abaixo).
+
 ### Versão para a Play Store (AAB assinado)
 ```bash
 npm run android:release
@@ -128,12 +137,13 @@ As permissões (câmera e fotos), o nome e os ícones já estão configurados em
 ### Nota para a revisão (Apple / Google)
 > O app é público (modalidades, galeria, contato e agendamento pelo WhatsApp). A "Área do CT" é de uso exclusivo da equipe da academia.
 
-A Apple vai pedir um **login de demonstração** para a Área do CT. Não entregue o login real: ele mostra dados reais de alunos. Antes de enviar, crie um acesso demo com dados fictícios (ver "Pendências").
+Login de demonstração para os revisores: **demo@koringa.co**. A senha está nas variáveis do Netlify (`DEMO_PASSWORD`).
+- Ele usa só o banco fictício (branch Neon `demo`, variável `DEMO_DATABASE_URL`) e nunca vê os alunos reais.
+- Para recriar os dados fictícios, peça ao Claude para rodar o seed da demo de novo.
 
 ---
 
 ## Pendências antes da publicação
 1. **Contas** Google Play e Apple Developer: ver tabela acima.
-2. **Login de demonstração** para os revisores, com dados fictícios e separado dos alunos reais.
 3. **Notificações push** (recomendado, ajuda na aprovação da Apple): exigem um projeto Firebase (Google) e uma chave APNs (Apple), que só existem depois das contas criadas.
 4. **Prints e ícone 512×512** para a ficha da Play Store: o ícone está em `assets/icon-only.png`.
