@@ -1,5 +1,5 @@
 import type { Handler } from '@netlify/functions';
-import { sql, ensureTables, jsonResponse, parseRequest, requireAuth, todayBR } from './db';
+import { sql, ensureTables, jsonResponse, parseRequest, requireAuth, todayBR, isDemoRequest } from './db';
 
 /** Chaves que o painel pode ler/gravar */
 const ALLOWED = ['geminiApiKey', 'geminiModel'] as const;
@@ -21,7 +21,7 @@ export const handler: Handler = async (event) => {
       const out: Record<string, string | null> = { geminiApiKey: null, geminiModel: null };
       for (const r of rows) out[r.key] = r.value;
       // Permite definir a chave também pela variável de ambiente do Netlify
-      if (!out.geminiApiKey && process.env.GEMINI_API_KEY) out.geminiApiKey = process.env.GEMINI_API_KEY;
+      if (!out.geminiApiKey && !isDemoRequest() && process.env.GEMINI_API_KEY) out.geminiApiKey = process.env.GEMINI_API_KEY;
       return jsonResponse(out);
     }
 

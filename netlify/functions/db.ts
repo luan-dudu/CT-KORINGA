@@ -1,28 +1,45 @@
 import { neon } from '@neondatabase/serverless';
 import { createHmac, timingSafeEqual, randomUUID } from 'node:crypto';
+import { AsyncLocalStorage } from 'node:async_hooks';
 
 if (!process.env.DATABASE_URL) {
   throw new Error('DATABASE_URL environment variable is not set');
 }
 
-export const sql = neon(process.env.DATABASE_URL);
+const mainSql = neon(process.env.DATABASE_URL);
+
+/**
+ * Banco de DEMONSTRAÇÃO (dados fictícios) — usado só por tokens com papel "demo"
+ * (login dos revisores das lojas). Nunca enxerga os dados reais dos alunos.
+ */
+const demoSql = process.env.DEMO_DATABASE_URL ? neon(process.env.DEMO_DATABASE_URL) : null;
+const dbContext = new AsyncLocalStorage<{ demo: boolean }>();
+
+/** true quando a requisição atual veio de um login de demonstração */
+export const isDemoRequest = (): boolean => Boolean(dbContext.getStore()?.demo && demoSql);
+const currentSql = () => (isDemoRequest() ? demoSql! : mainSql);
+
+/** Conexão do banco — aponta para o banco real ou para o de demonstração conforme o login */
+export const sql = ((strings: TemplateStringsArray, ...values: unknown[]) =>
+  currentSql()(strings, ...values)) as typeof mainSql;
 
 /**
  * Cria todas as tabelas se ainda não existirem.
  * Chamado no início de cada function para garantir
  * que o schema está atualizado (migration automática).
  */
-let tablesReady: Promise<void> | null = null;
+const tablesReady: Record<'main' | 'demo', Promise<void> | null> = { main: null, demo: null };
 
 /** Executa as migrations apenas uma vez por instância da function (cold start). */
 export function ensureTables(): Promise<void> {
-  if (!tablesReady) {
-    tablesReady = createTables().catch((err) => {
-      tablesReady = null;
+  const key = isDemoRequest() ? 'demo' : 'main';
+  if (!tablesReady[key]) {
+    tablesReady[key] = createTables().catch((err) => {
+      tablesReady[key] = null;
       throw err;
     });
   }
-  return tablesReady;
+  return tablesReady[key]!;
 }
 
 async function createTables(): Promise<void> {
@@ -213,29 +230,44 @@ function sign(data: string): string {
   return createHmac('sha256', authSecret()).update(data).digest('base64url');
 }
 
-export function createToken(email: string, role: 'master' | 'admin'): string {
+export type Role = 'master' | 'admin' | 'demo';
+
+export function createToken(email: string, role: Role): string {
   const payload = Buffer.from(JSON.stringify({ email, role, exp: Date.now() + TOKEN_TTL_MS })).toString('base64url');
   return `${payload}.${sign(payload)}`;
 }
 
-export function verifyToken(token: string | undefined): boolean {
-  if (!token) return false;
+/** Valida assinatura e validade do token; devolve o conteúdo ou null */
+export function readToken(token: string | undefined): { email: string; role: Role } | null {
+  if (!token) return null;
   const [payload, sig] = token.split('.');
-  if (!payload || !sig) return false;
+  if (!payload || !sig) return null;
   const expected = Buffer.from(sign(payload));
   const given = Buffer.from(sig);
-  if (expected.length !== given.length || !timingSafeEqual(expected, given)) return false;
+  if (expected.length !== given.length || !timingSafeEqual(expected, given)) return null;
   try {
-    const { exp } = JSON.parse(Buffer.from(payload, 'base64url').toString());
-    return typeof exp === 'number' && exp > Date.now();
+    const data = JSON.parse(Buffer.from(payload, 'base64url').toString());
+    if (typeof data.exp !== 'number' || data.exp <= Date.now()) return null;
+    return { email: String(data.email), role: data.role as Role };
   } catch {
-    return false;
+    return null;
   }
+}
+
+export function verifyToken(token: string | undefined): boolean {
+  return readToken(token) !== null;
 }
 
 /** Retorna uma resposta 401 se a requisição não tiver token válido, ou null se autorizada. */
 export function requireAuth(event: { headers: Record<string, string | undefined> }) {
   const header = event.headers.authorization ?? event.headers.Authorization ?? '';
   const token = header.startsWith('Bearer ') ? header.slice(7) : undefined;
-  return verifyToken(token) ? null : jsonResponse({ error: 'Não autorizado' }, 401);
+  const data = readToken(token);
+  if (!data) return jsonResponse({ error: 'Não autorizado' }, 401);
+  // Login de demonstração: o resto desta requisição usa o banco fictício
+  if (data.role === 'demo') {
+    if (!demoSql) return jsonResponse({ error: 'Modo demonstração indisponível' }, 503);
+    dbContext.enterWith({ demo: true });
+  }
+  return null;
 }

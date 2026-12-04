@@ -10,7 +10,7 @@ import { InstagramConfig } from './views/InstagramConfig';
 import { Login } from './views/Login';
 import { PublicSite } from './views/PublicSite';
 import { checkAndNotifyDuePayments } from './services/telegramService';
-import { hasValidToken, clearAuthToken, AUTH_EXPIRED_EVENT } from './db/api';
+import { hasValidToken, clearAuthToken, AUTH_EXPIRED_EVENT, getAuthRole } from './db/api';
 import { MobileApp } from './mobile/MobileApp';
 import { isAppMode } from './platform';
 import { initNative, pushBackHandler } from './native';
@@ -265,6 +265,11 @@ function App() {
 
       {/* Conteúdo Principal */}
       <main className="main-content" style={{ maxWidth: '100%' }}>
+        {getAuthRole() === 'demo' && (
+          <div className="demo-banner" role="status">
+            🧪 Modo demonstração — todos os alunos e valores são fictícios.
+          </div>
+        )}
         {renderActiveView()}
       </main>
 

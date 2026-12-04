@@ -50,6 +50,18 @@ export const hasValidToken = (): boolean => {
   }
 };
 
+/** Papel do login atual (master, admin ou demo) — só para exibição; o servidor é quem decide o acesso */
+export const getAuthRole = (): string | null => {
+  const token = getAuthToken();
+  if (!token) return null;
+  try {
+    const payload = token.split('.')[0].replace(/-/g, '+').replace(/_/g, '/');
+    return JSON.parse(atob(payload)).role ?? null;
+  } catch {
+    return null;
+  }
+};
+
 /** Disparado quando o servidor recusa o token — o App volta para a tela de login. */
 export const AUTH_EXPIRED_EVENT = 'koringa:auth-expired';
 

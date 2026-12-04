@@ -737,3 +737,15 @@ select.form-control {
     text-overflow: ellipsis;
   }
 }
+
+/* Faixa do login de demonstração (revisores das lojas) */
+.demo-banner {
+  margin-bottom: 16px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(255, 184, 48, 0.12);
+  border: 1px solid rgba(255, 184, 48, 0.45);
+  color: #ffd27a;
+  font-weight: 600;
+  font-size: 0.9rem;
+}

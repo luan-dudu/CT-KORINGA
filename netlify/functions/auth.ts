@@ -1,6 +1,6 @@
 import type { Handler } from '@netlify/functions';
 import { timingSafeEqual } from 'node:crypto';
-import { sql, ensureTables, jsonResponse, parseRequest, createToken } from './db';
+import { sql, ensureTables, jsonResponse, parseRequest, createToken, type Role } from './db';
 
 const MAX_FAILURES = 8; // tentativas erradas por IP...
 const WINDOW_MINUTES = 15; // ...dentro desta janela
@@ -13,12 +13,16 @@ function safeEqual(a: string, b: string): boolean {
 
 /** Contas aceitas: master (dono do sistema) e admin (recepção do CT), definidas nas variáveis de ambiente */
 function accounts() {
-  const list: { email: string; password: string; role: 'master' | 'admin' }[] = [];
+  const list: { email: string; password: string; role: Role }[] = [];
   if (process.env.MASTER_EMAIL && process.env.MASTER_PASSWORD) {
     list.push({ email: process.env.MASTER_EMAIL, password: process.env.MASTER_PASSWORD, role: 'master' });
   }
   if (process.env.ADMIN_EMAIL && process.env.ADMIN_PASSWORD) {
     list.push({ email: process.env.ADMIN_EMAIL, password: process.env.ADMIN_PASSWORD, role: 'admin' });
+  }
+  // Demonstração (revisores Google Play / App Store): só enxerga o banco fictício
+  if (process.env.DEMO_EMAIL && process.env.DEMO_PASSWORD && process.env.DEMO_DATABASE_URL) {
+    list.push({ email: process.env.DEMO_EMAIL, password: process.env.DEMO_PASSWORD, role: 'demo' });
   }
   return list;
 }
