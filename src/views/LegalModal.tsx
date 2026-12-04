@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import './LegalModal.css';
 
 export type LegalDoc = 'privacidade' | 'termos';
 

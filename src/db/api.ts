@@ -15,8 +15,9 @@ import type {
   MonthlyClosing,
 } from './localDb';
 import type { TelegramConfig } from '../services/telegramService';
+import { API_BASE } from '../platform';
 
-const BASE = '/api';
+const BASE = API_BASE;
 const TOKEN_KEY = 'koringa_token';
 
 export const getAuthToken = (): string | null => {

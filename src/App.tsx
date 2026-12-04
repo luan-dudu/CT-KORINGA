@@ -11,6 +11,12 @@ import { Login } from './views/Login';
 import { PublicSite } from './views/PublicSite';
 import { checkAndNotifyDuePayments } from './services/telegramService';
 import { hasValidToken, clearAuthToken, AUTH_EXPIRED_EVENT } from './db/api';
+import { MobileApp } from './mobile/MobileApp';
+import { isAppMode } from './platform';
+import { initNative, pushBackHandler } from './native';
+
+/** Telas de app (abas) no Android/iOS e em /app; página longa no site */
+const APP_MODE = isAppMode();
 
 interface ToastState {
   message: string;
@@ -95,6 +101,25 @@ function App() {
     window.addEventListener(AUTH_EXPIRED_EVENT, onExpired);
     return () => window.removeEventListener(AUTH_EXPIRED_EVENT, onExpired);
   }, []);
+
+  // App nativo: barra de status, splash, links externos e botão voltar
+  useEffect(() => {
+    void initNative();
+  }, []);
+
+  // Botão voltar (Android) dentro do painel: volta ao Painel Inicial e depois sai do painel
+  useEffect(() => {
+    if (currentView !== 'admin') return;
+    return pushBackHandler(() => {
+      if (isAuthenticated && activeTab !== 'dashboard') {
+        setActiveTab('dashboard');
+        return true;
+      }
+      handleBackToPublic();
+      return true;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentView, activeTab, isAuthenticated]);
 
   // Verifica cobranças do dia e envia via Telegram automaticamente (apenas quando logado no Admin)
   useEffect(() => {
@@ -186,7 +211,11 @@ function App() {
 
   // 1. TELA PÚBLICA (CT Koringa Fight Team)
   if (currentView === 'public') {
-    return <PublicSite onOpenAdmin={handleOpenAdmin} />;
+    return APP_MODE ? (
+      <MobileApp isAuthenticated={isAuthenticated} onOpenAdmin={handleOpenAdmin} />
+    ) : (
+      <PublicSite onOpenAdmin={handleOpenAdmin} />
+    );
   }
 
   // 2. TELA DE LOGIN DO ADMIN (se não estiver autenticado)

@@ -1,3 +1,4 @@
+import { API_BASE } from '../platform';
 export interface InstagramPost {
   id: string;
   type: 'photo' | 'carousel';
@@ -33,7 +34,7 @@ export interface InstagramFeedResponse {
 }
 
 export const getInstagramFeed = async (force = false): Promise<InstagramFeedResponse> => {
-  const url = force ? '/api/instagram-feed?force=true' : '/api/instagram-feed';
+  const url = force ? `${API_BASE}/instagram-feed?force=true` : `${API_BASE}/instagram-feed`;
   const res = await fetch(url).catch(() => null);
   if (!res || !res.ok) {
     // Retorno de contingência caso a rota esteja offline

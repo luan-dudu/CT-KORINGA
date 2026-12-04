@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">CT Koringa</string>
+    <string name="title_activity_main">CT Koringa</string>
+    <string name="package_name">com.lebtech.ctkoringa</string>
+    <string name="custom_url_scheme">com.lebtech.ctkoringa</string>
+</resources>

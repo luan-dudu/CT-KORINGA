@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { Camera, CameraResultType, CameraSource } from '@capacitor/camera';
+import { isNativeApp } from '../platform';
 
 interface CameraCaptureModalProps {
   isOpen: boolean;
@@ -10,7 +12,7 @@ interface CameraCaptureModalProps {
   subtitle?: string;
 }
 
-export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({
+const WebCameraCaptureModal: React.FC<CameraCaptureModalProps> = ({
   isOpen,
   onClose,
   onCapture,
@@ -637,5 +639,39 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({
     </div>
   );
 };
+
+
+/** No app nativo usa a câmera do celular; no navegador, a webcam (getUserMedia). */
+const NativeCameraCapture: React.FC<CameraCaptureModalProps> = ({ isOpen, onClose, onCapture, mode = 'avatar' }) => {
+  useEffect(() => {
+    if (!isOpen) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const photo = await Camera.getPhoto({
+          source: CameraSource.Camera,
+          resultType: CameraResultType.DataUrl,
+          quality: mode === 'document' ? 88 : 85,
+          width: mode === 'document' ? 1920 : 1280,
+          correctOrientation: true,
+          saveToGallery: false,
+        });
+        if (!cancelled && photo.dataUrl) onCapture(photo.dataUrl);
+      } catch {
+        /* usuário cancelou ou negou a permissão */
+      } finally {
+        if (!cancelled) onClose();
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen]);
+  return null;
+};
+
+export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = (props) =>
+  isNativeApp() ? <NativeCameraCapture {...props} /> : <WebCameraCaptureModal {...props} />;
 
 export default CameraCaptureModal;

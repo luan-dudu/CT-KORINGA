@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import logo from '../assets/logo.png';
 import { login } from '../db/api';
+import { isAppMode } from '../platform';
 
 interface LoginProps {
   onLogin: () => void;
@@ -43,7 +44,7 @@ export const Login: React.FC<LoginProps> = ({ onLogin, showToast, onBackToPublic
               <line x1="19" y1="12" x2="5" y2="12" />
               <polyline points="12 19 5 12 12 5" />
             </svg>
-            Voltar ao Site
+            {isAppMode() ? 'Voltar ao app' : 'Voltar ao Site'}
           </button>
         )}
 

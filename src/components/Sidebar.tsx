@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import logo from '../assets/logo.png';
+import { isAppMode } from '../platform';
 
 interface SidebarProps {
   activeTab: string;
@@ -141,7 +142,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeTab, setActiveTab, onLog
                 <line x1="2" y1="12" x2="22" y2="12" />
                 <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
               </svg>
-              Ver Site Público
+              {isAppMode() ? 'Voltar ao app' : 'Ver Site Público'}
             </button>
           )}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
@@ -234,7 +235,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeTab, setActiveTab, onLog
                 <line x1="2" y1="12" x2="22" y2="12" />
                 <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
               </svg>
-              Ver Site Público
+              {isAppMode() ? 'Voltar ao app' : 'Ver Site Público'}
             </button>
           )}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>

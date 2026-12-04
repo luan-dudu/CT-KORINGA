@@ -25,6 +25,17 @@
   to     = "/index.html"
   status = 200
 
+# Pré-visualização das telas do app no navegador
+[[redirects]]
+  from   = "/app"
+  to     = "/index.html"
+  status = 200
+
+[[redirects]]
+  from   = "/app/*"
+  to     = "/index.html"
+  status = 200
+
 # Cabeçalhos de segurança
 [[headers]]
   for = "/*"
