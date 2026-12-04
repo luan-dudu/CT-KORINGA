@@ -1,6 +1,6 @@
 import type { Handler } from '@netlify/functions';
 import { timingSafeEqual } from 'node:crypto';
-import { sql, ensureTables, jsonResponse, parseRequest, createToken, type Role } from './db';
+import { sql, ensureTables, jsonResponse, parseRequest, createToken, verifyPassword, type Role } from './db';
 
 const MAX_FAILURES = 8; // tentativas erradas por IP...
 const WINDOW_MINUTES = 15; // ...dentro desta janela
@@ -35,7 +35,6 @@ export const handler: Handler = async (event) => {
   if (method !== 'POST') return jsonResponse({ error: 'Método não suportado' }, 405);
 
   const list = accounts();
-  if (list.length === 0) return jsonResponse({ error: 'Login não configurado no servidor' }, 500);
 
   try {
     await ensureTables();
@@ -61,6 +60,19 @@ export const handler: Handler = async (event) => {
     for (const acc of list) {
       const ok = safeEqual(givenEmail, acc.email.trim().toLowerCase()) && safeEqual(givenPass, acc.password);
       if (ok && !match) match = acc;
+    }
+
+    // Usuários criados no painel (perfis Administração, Professor, ...)
+    if (!match && givenEmail) {
+      const [u] = await sql`
+        SELECT id, email, password_hash, ativo, token_version FROM panel_users WHERE email = ${givenEmail}
+      `;
+      if (u && u.ativo && verifyPassword(givenPass, String(u.password_hash))) {
+        await sql`DELETE FROM login_attempts WHERE ip = ${ip}`;
+        await sql`UPDATE panel_users SET last_login_at = NOW() WHERE id = ${u.id}`;
+        const token = createToken(String(u.email), 'user', { uid: String(u.id), tv: Number(u.token_version) });
+        return jsonResponse({ token, role: 'user' });
+      }
     }
 
     if (!match) {

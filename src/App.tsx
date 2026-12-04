@@ -10,7 +10,9 @@ import { InstagramConfig } from './views/InstagramConfig';
 import { Login } from './views/Login';
 import { PublicSite } from './views/PublicSite';
 import { checkAndNotifyDuePayments } from './services/telegramService';
-import { hasValidToken, clearAuthToken, AUTH_EXPIRED_EVENT, getAuthRole } from './db/api';
+import { hasValidToken, clearAuthToken, AUTH_EXPIRED_EVENT, getAuthRole, getMe, type Me } from './db/api';
+import { Usuarios } from './views/Usuarios';
+import { PERMISSION_INFO } from './data/permissions';
 import { MobileApp } from './mobile/MobileApp';
 import { isAppMode } from './platform';
 import { initNative, pushBackHandler } from './native';
@@ -51,6 +53,37 @@ function App() {
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
     return hasValidToken();
   });
+
+  // Perfil e permissões do login atual (vem do servidor)
+  const [me, setMe] = useState<Me | null>(null);
+  const [meError, setMeError] = useState(false);
+  const permissions: string[] = me?.permissions ?? [];
+
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setMe(null);
+      return;
+    }
+    let alive = true;
+    setMeError(false);
+    getMe()
+      .then((data) => alive && setMe(data))
+      .catch(() => alive && setMeError(true));
+    return () => {
+      alive = false;
+    };
+  }, [isAuthenticated]);
+
+  // Se a aba atual não é liberada para o perfil, vai para a primeira permitida
+  useEffect(() => {
+    if (!me) return;
+    if (!me.permissions.includes(activeTab as Me['permissions'][number])) {
+      const first = PERMISSION_INFO.find((p) => me.permissions.includes(p.id));
+      if (first) setActiveTab(first.id);
+    }
+  }, [me, activeTab]);
+
+  const homeTab = PERMISSION_INFO.find((p) => permissions.includes(p.id))?.id ?? 'dashboard';
 
   // Sincroniza a navegação com hash / popstate do navegador
   useEffect(() => {
@@ -111,26 +144,26 @@ function App() {
   useEffect(() => {
     if (currentView !== 'admin') return;
     return pushBackHandler(() => {
-      if (isAuthenticated && activeTab !== 'dashboard') {
-        setActiveTab('dashboard');
+      if (isAuthenticated && activeTab !== homeTab) {
+        setActiveTab(homeTab);
         return true;
       }
       handleBackToPublic();
       return true;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentView, activeTab, isAuthenticated]);
+  }, [currentView, activeTab, isAuthenticated, homeTab]);
 
   // Verifica cobranças do dia e envia via Telegram automaticamente (apenas quando logado no Admin)
   useEffect(() => {
-    if (isAuthenticated && currentView === 'admin') {
+    if (isAuthenticated && currentView === 'admin' && me?.permissions.includes('telegram')) {
       checkAndNotifyDuePayments().then((result) => {
         if (result.success && result.count > 0) {
           showToast(`📨 Telegram: ${result.count} cobrança(s) enviada(s) automaticamente!`);
         }
       });
     }
-  }, [isAuthenticated, currentView]);
+  }, [isAuthenticated, currentView, me]);
 
   const handleRefresh = () => {
     setTriggerRefresh((prev) => !prev);
@@ -156,7 +189,28 @@ function App() {
 
   // Renderizador condicional de abas internas do Admin
   const renderActiveView = () => {
+    if (!me) {
+      return meError ? (
+        <div className="glass-card" style={{ textAlign: 'center' }}>
+          <p>Não foi possível carregar o seu perfil de acesso.</p>
+          <button className="btn btn-primary" style={{ marginTop: 12 }} onClick={() => window.location.reload()}>
+            Tentar de novo
+          </button>
+        </div>
+      ) : (
+        <p className="no-data">Carregando…</p>
+      );
+    }
+    if (!permissions.includes(activeTab)) {
+      return (
+        <div className="glass-card" style={{ textAlign: 'center' }}>
+          <p>Seu perfil não tem acesso a nenhuma área do painel. Fale com o Master do CT.</p>
+        </div>
+      );
+    }
     switch (activeTab) {
+      case 'usuarios':
+        return <Usuarios showToast={showToast} me={me} />;
       case 'alunos':
         return (
           <Alunos
@@ -204,6 +258,7 @@ function App() {
             showToast={showToast}
             triggerRefresh={triggerRefresh}
             onRefresh={handleRefresh}
+            permissions={permissions}
           />
         );
     }
@@ -261,6 +316,8 @@ function App() {
         setActiveTab={setActiveTab}
         onLogout={handleLogout}
         onBackToPublic={handleBackToPublic}
+        permissions={permissions}
+        userLabel={me ? { nome: me.nome, perfil: me.roleName } : undefined}
       />
 
       {/* Conteúdo Principal */}

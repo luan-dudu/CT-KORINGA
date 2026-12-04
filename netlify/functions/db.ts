@@ -1,5 +1,5 @@
 import { neon } from '@neondatabase/serverless';
-import { createHmac, timingSafeEqual, randomUUID } from 'node:crypto';
+import { createHmac, timingSafeEqual, randomUUID, randomBytes, scryptSync } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
 
 if (!process.env.DATABASE_URL) {
@@ -13,7 +13,7 @@ const mainSql = neon(process.env.DATABASE_URL);
  * (login dos revisores das lojas). Nunca enxerga os dados reais dos alunos.
  */
 const demoSql = process.env.DEMO_DATABASE_URL ? neon(process.env.DEMO_DATABASE_URL) : null;
-const dbContext = new AsyncLocalStorage<{ demo: boolean }>();
+const dbContext = new AsyncLocalStorage<{ demo: boolean; auth?: AuthContext }>();
 
 /** true quando a requisição atual veio de um login de demonstração */
 export const isDemoRequest = (): boolean => Boolean(dbContext.getStore()?.demo && demoSql);
@@ -161,6 +161,39 @@ async function createTables(): Promise<void> {
   await sql`ALTER TABLE attendance ADD COLUMN IF NOT EXISTS metodo TEXT NOT NULL DEFAULT 'manual';`;
   await sql`CREATE INDEX IF NOT EXISTS idx_attendance_student_data ON attendance(student_id, data);`;
 
+  // Perfis de acesso ao painel (master, administração, professor, ...) e usuários
+  await sql`
+    CREATE TABLE IF NOT EXISTS panel_roles (
+      id          TEXT PRIMARY KEY,
+      nome        TEXT        NOT NULL,
+      permissions TEXT[]      NOT NULL DEFAULT '{}',
+      sistema     BOOLEAN     NOT NULL DEFAULT FALSE,
+      created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+  await sql`
+    INSERT INTO panel_roles (id, nome, permissions, sistema) VALUES
+      ('master', 'Master', ${[...PERMISSIONS]}, TRUE),
+      ('administracao', 'Administração', ${['dashboard', 'alunos', 'presenca', 'loja', 'financeiro']}, TRUE),
+      ('professor', 'Professor', ${['dashboard', 'presenca']}, TRUE)
+    ON CONFLICT (id) DO NOTHING
+  `;
+  await sql`
+    CREATE TABLE IF NOT EXISTS panel_users (
+      id            TEXT PRIMARY KEY,
+      nome          TEXT        NOT NULL,
+      email         TEXT        NOT NULL UNIQUE,
+      password_hash TEXT        NOT NULL,
+      role_id       TEXT        NOT NULL REFERENCES panel_roles(id),
+      ativo         BOOLEAN     NOT NULL DEFAULT TRUE,
+      token_version INTEGER     NOT NULL DEFAULT 0,
+      last_login_at TIMESTAMPTZ,
+      created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+
   // Configurações gerais do sistema (ex.: chave da IA Gemini)
   await sql`
     CREATE TABLE IF NOT EXISTS app_settings (
@@ -230,15 +263,43 @@ function sign(data: string): string {
   return createHmac('sha256', authSecret()).update(data).digest('base64url');
 }
 
-export type Role = 'master' | 'admin' | 'demo';
+/** Seções do painel que podem ser liberadas por perfil */
+export const PERMISSIONS = ['dashboard', 'alunos', 'presenca', 'loja', 'financeiro', 'instagram', 'telegram', 'usuarios'] as const;
+export type Permission = (typeof PERMISSIONS)[number];
+/** "usuarios" (gerenciar acessos) é exclusivo do perfil Master */
+export const MASTER_ONLY: Permission[] = ['usuarios'];
 
-export function createToken(email: string, role: Role): string {
-  const payload = Buffer.from(JSON.stringify({ email, role, exp: Date.now() + TOKEN_TTL_MS })).toString('base64url');
+/**
+ * Tipo do login no token:
+ *  - master/admin/demo: contas fixas das variáveis de ambiente
+ *  - user: usuário criado no painel (tabela panel_users)
+ */
+export type Role = 'master' | 'admin' | 'demo' | 'user';
+
+export interface AuthContext {
+  kind: Role;
+  userId: string | null;
+  email: string;
+  nome: string;
+  roleId: string;
+  roleName: string;
+  permissions: Permission[];
+}
+
+interface TokenData {
+  email: string;
+  role: Role;
+  uid?: string;
+  tv?: number;
+}
+
+export function createToken(email: string, role: Role, extra: { uid?: string; tv?: number } = {}): string {
+  const payload = Buffer.from(JSON.stringify({ email, role, ...extra, exp: Date.now() + TOKEN_TTL_MS })).toString('base64url');
   return `${payload}.${sign(payload)}`;
 }
 
 /** Valida assinatura e validade do token; devolve o conteúdo ou null */
-export function readToken(token: string | undefined): { email: string; role: Role } | null {
+export function readToken(token: string | undefined): TokenData | null {
   if (!token) return null;
   const [payload, sig] = token.split('.');
   if (!payload || !sig) return null;
@@ -248,7 +309,12 @@ export function readToken(token: string | undefined): { email: string; role: Rol
   try {
     const data = JSON.parse(Buffer.from(payload, 'base64url').toString());
     if (typeof data.exp !== 'number' || data.exp <= Date.now()) return null;
-    return { email: String(data.email), role: data.role as Role };
+    return {
+      email: String(data.email),
+      role: data.role as Role,
+      uid: typeof data.uid === 'string' ? data.uid : undefined,
+      tv: typeof data.tv === 'number' ? data.tv : undefined,
+    };
   } catch {
     return null;
   }
@@ -258,16 +324,99 @@ export function verifyToken(token: string | undefined): boolean {
   return readToken(token) !== null;
 }
 
-/** Retorna uma resposta 401 se a requisição não tiver token válido, ou null se autorizada. */
-export function requireAuth(event: { headers: Record<string, string | undefined> }) {
+// ─── Senhas (scrypt) ───────────────────────────────────────────────────────
+export function hashPassword(password: string): string {
+  const salt = randomBytes(16).toString('base64url');
+  const hash = scryptSync(password, salt, 64).toString('base64url');
+  return `scrypt$${salt}$${hash}`;
+}
+
+export function verifyPassword(password: string, stored: string): boolean {
+  const [alg, salt, hash] = stored.split('$');
+  if (alg !== 'scrypt' || !salt || !hash) return false;
+  const expected = Buffer.from(hash, 'base64url');
+  const given = scryptSync(password, salt, expected.length);
+  return given.length === expected.length && timingSafeEqual(given, expected);
+}
+
+/** Normaliza a lista de permissões de um perfil (remove inválidas e exclusivas do master) */
+export function cleanPermissions(list: unknown, isMaster = false): Permission[] {
+  if (isMaster) return [...PERMISSIONS];
+  const arr = Array.isArray(list) ? list : [];
+  return PERMISSIONS.filter((p) => arr.includes(p) && !MASTER_ONLY.includes(p));
+}
+
+async function rolePermissions(roleId: string): Promise<{ nome: string; permissions: Permission[] }> {
+  if (roleId === 'master') return { nome: 'Master', permissions: [...PERMISSIONS] };
+  const [row] = await sql`SELECT nome, permissions FROM panel_roles WHERE id = ${roleId}`;
+  if (!row) return { nome: roleId, permissions: [] };
+  return { nome: String(row.nome), permissions: cleanPermissions(row.permissions) };
+}
+
+/** Monta o contexto de acesso a partir do token (null = acesso negado) */
+async function resolveAuth(data: TokenData): Promise<AuthContext | null> {
+  if (data.role === 'master') {
+    return { kind: 'master', userId: null, email: data.email, nome: 'Master', roleId: 'master', roleName: 'Master', permissions: [...PERMISSIONS] };
+  }
+  if (data.role === 'demo') {
+    return { kind: 'demo', userId: null, email: data.email, nome: 'Demonstração', roleId: 'master', roleName: 'Demonstração', permissions: [...PERMISSIONS] };
+  }
+  await ensureTables();
+  if (data.role === 'admin') {
+    const r = await rolePermissions('administracao');
+    return { kind: 'admin', userId: null, email: data.email, nome: 'Administração', roleId: 'administracao', roleName: r.nome, permissions: r.permissions };
+  }
+  if (data.role === 'user' && data.uid) {
+    const [u] = await sql`
+      SELECT id, nome, email, role_id, ativo, token_version FROM panel_users WHERE id = ${data.uid}
+    `;
+    if (!u || !u.ativo || Number(u.token_version) !== (data.tv ?? 0)) return null;
+    const r = await rolePermissions(String(u.role_id));
+    return {
+      kind: 'user',
+      userId: String(u.id),
+      email: String(u.email),
+      nome: String(u.nome),
+      roleId: String(u.role_id),
+      roleName: r.nome,
+      permissions: r.permissions,
+    };
+  }
+  return null;
+}
+
+/** Contexto de acesso da requisição atual (definido por requireAuth) */
+export const currentAuth = (): AuthContext | undefined => dbContext.getStore()?.auth;
+
+/** true se o usuário atual tem alguma das permissões */
+export const can = (...perms: Permission[]): boolean => {
+  const auth = currentAuth();
+  return Boolean(auth && perms.some((p) => auth.permissions.includes(p)));
+};
+
+/**
+ * Exige login válido e (opcionalmente) ao menos uma das permissões.
+ * Retorna uma resposta 401/403 para devolver, ou null se autorizado.
+ */
+export async function requireAuth(
+  event: { headers: Record<string, string | undefined> },
+  need?: Permission | Permission[],
+) {
   const header = event.headers.authorization ?? event.headers.Authorization ?? '';
   const token = header.startsWith('Bearer ') ? header.slice(7) : undefined;
   const data = readToken(token);
   if (!data) return jsonResponse({ error: 'Não autorizado' }, 401);
-  // Login de demonstração: o resto desta requisição usa o banco fictício
-  if (data.role === 'demo') {
-    if (!demoSql) return jsonResponse({ error: 'Modo demonstração indisponível' }, 503);
-    dbContext.enterWith({ demo: true });
+  if (data.role === 'demo' && !demoSql) return jsonResponse({ error: 'Modo demonstração indisponível' }, 503);
+  // O contexto precisa ser criado ANTES do primeiro await para valer na function que chamou.
+  // Login de demonstração: o resto desta requisição usa o banco fictício.
+  const store: { demo: boolean; auth?: AuthContext } = { demo: data.role === 'demo' };
+  dbContext.enterWith(store);
+  const auth = await resolveAuth(data);
+  if (!auth) return jsonResponse({ error: 'Não autorizado' }, 401);
+  store.auth = auth; // mesmo objeto do contexto: visível para quem chamou
+  const list = need === undefined ? [] : Array.isArray(need) ? need : [need];
+  if (list.length > 0 && !list.some((p) => auth.permissions.includes(p))) {
+    return jsonResponse({ error: 'Seu perfil não tem acesso a esta área.' }, 403);
   }
   return null;
 }

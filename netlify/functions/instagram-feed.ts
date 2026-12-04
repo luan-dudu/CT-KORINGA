@@ -272,7 +272,7 @@ export const handler: Handler = async (event) => {
 
       // Status completo para o painel admin
       if (event.queryStringParameters?.admin === '1') {
-        const unauthorized = requireAuth(event);
+        const unauthorized = await requireAuth(event, 'instagram');
         if (unauthorized) return unauthorized;
         return jsonResponse({
           ...publicPayload(cache),
@@ -291,7 +291,7 @@ export const handler: Handler = async (event) => {
 
     // POST — somente admin
     if (method === 'POST') {
-      const unauthorized = requireAuth(event);
+      const unauthorized = await requireAuth(event, 'instagram');
       if (unauthorized) return unauthorized;
 
       const { action } = body as { action?: string };

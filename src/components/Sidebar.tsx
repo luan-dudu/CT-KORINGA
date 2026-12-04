@@ -7,12 +7,16 @@ interface SidebarProps {
   setActiveTab: (tab: string) => void;
   onLogout: () => void;
   onBackToPublic?: () => void;
+  /** Seções liberadas para o perfil logado (as demais não aparecem no menu) */
+  permissions: string[];
+  /** Nome e perfil do usuário logado, exibidos no rodapé */
+  userLabel?: { nome: string; perfil: string };
 }
 
-export const Sidebar: React.FC<SidebarProps> = ({ activeTab, setActiveTab, onLogout, onBackToPublic }) => {
+export const Sidebar: React.FC<SidebarProps> = ({ activeTab, setActiveTab, onLogout, onBackToPublic, permissions, userLabel }) => {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
-  const menuItems = [
+  const allMenuItems = [
     {
       id: 'dashboard',
       label: 'Painel Inicial',
@@ -88,8 +92,20 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeTab, setActiveTab, onLog
           <path d="m10 14 4.5-4.5" />
         </svg>
       )
+    },
+    {
+      id: 'usuarios',
+      label: 'Usuários & Acessos',
+      icon: (
+        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+          <circle cx="12" cy="10" r="2.5" />
+          <path d="M8.5 16a3.5 3.5 0 0 1 7 0" />
+        </svg>
+      )
     }
   ];
+  const menuItems = allMenuItems.filter((item) => permissions.includes(item.id));
 
   // Close drawer when tab changes
   const handleTabClick = (id: string) => {
@@ -146,8 +162,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeTab, setActiveTab, onLog
             </button>
           )}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-            <p className="footer-title">KoringaApp v1.0</p>
-            <p className="footer-subtitle">Banco de Dados Neon</p>
+            <p className="footer-title">{userLabel?.nome ?? 'KoringaApp v1.0'}</p>
+            <p className="footer-subtitle">{userLabel ? `Perfil: ${userLabel.perfil}` : 'Banco de Dados Neon'}</p>
           </div>
           <button onClick={onLogout} className="logout-btn">
             <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -239,8 +255,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeTab, setActiveTab, onLog
             </button>
           )}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-            <p className="footer-title">KoringaApp v1.0</p>
-            <p className="footer-subtitle">Banco de Dados Neon</p>
+            <p className="footer-title">{userLabel?.nome ?? 'KoringaApp v1.0'}</p>
+            <p className="footer-subtitle">{userLabel ? `Perfil: ${userLabel.perfil}` : 'Banco de Dados Neon'}</p>
           </div>
           <button onClick={onLogout} className="logout-btn">
             <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">

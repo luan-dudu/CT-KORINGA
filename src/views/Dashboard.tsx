@@ -14,9 +14,14 @@ interface DashboardProps {
   showToast: (message: string, isError?: boolean) => void;
   triggerRefresh: boolean;
   onRefresh: () => void;
+  /** Seções liberadas para o perfil logado */
+  permissions: string[];
 }
 
-export const Dashboard: React.FC<DashboardProps> = ({ showToast, triggerRefresh, onRefresh }) => {
+export const Dashboard: React.FC<DashboardProps> = ({ showToast, triggerRefresh, onRefresh, permissions }) => {
+  const canFinance = permissions.includes('financeiro');
+  const canStore = permissions.includes('loja');
+  const canBilling = permissions.includes('alunos') || canFinance;
   const [students, setStudents] = useState<Student[]>([]);
   const [attendance, setAttendance] = useState<Attendance[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
@@ -29,8 +34,8 @@ export const Dashboard: React.FC<DashboardProps> = ({ showToast, triggerRefresh,
       const [s, a, t, p] = await Promise.all([
         getStudents(),
         getAttendance(),
-        getTransactions(),
-        getProducts(),
+        canFinance ? getTransactions() : Promise.resolve([] as Transaction[]),
+        canStore ? getProducts() : Promise.resolve([] as Product[]),
       ]);
       setStudents(s);
       setAttendance(a);
@@ -151,6 +156,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ showToast, triggerRefresh,
             </svg>
           }
         />
+        {canFinance && (
         <StatCard
           title="Faturamento Mensal"
           value={`R$ ${monthlyRevenue.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
@@ -163,6 +169,8 @@ export const Dashboard: React.FC<DashboardProps> = ({ showToast, triggerRefresh,
             </svg>
           }
         />
+        )}
+        {canBilling && (
         <StatCard
           title="Pendências Atrasadas"
           value={overdueCount}
@@ -176,6 +184,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ showToast, triggerRefresh,
             </svg>
           }
         />
+        )}
       </div>
 
       {/* Layout Split */}
@@ -244,7 +253,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ showToast, triggerRefresh,
             <h3>Alertas e Avisos</h3>
             <div className="alerts-container">
               {/* Alerta de Alunos Pendentes */}
-              {overdueCount > 0 && (
+              {canBilling && overdueCount > 0 && (
                 <div className="alert-item alert-danger-border">
                   <div className="alert-icon text-danger">
                     <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
@@ -283,13 +292,14 @@ export const Dashboard: React.FC<DashboardProps> = ({ showToast, triggerRefresh,
                 </div>
               )}
 
-              {overdueCount === 0 && lowStockProducts.length === 0 && (
+              {(!canBilling || overdueCount === 0) && lowStockProducts.length === 0 && (
                 <p className="no-data" style={{ padding: 0 }}>Nenhum alerta ativo. Tudo funcionando perfeitamente!</p>
               )}
             </div>
           </div>
 
           {/* Últimas Transações */}
+          {canFinance && (
           <div className="glass-card transactions-card" style={{ marginTop: '24px' }}>
             <h3>Finanças Recentes</h3>
             <div className="transactions-list">
@@ -310,6 +320,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ showToast, triggerRefresh,
               )}
             </div>
           </div>
+          )}
         </div>
       </div>
 

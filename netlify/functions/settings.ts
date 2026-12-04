@@ -9,7 +9,13 @@ type Key = (typeof ALLOWED)[number];
 export const handler: Handler = async (event) => {
   if (event.httpMethod === 'OPTIONS') return jsonResponse({});
 
-  const unauthorized = requireAuth(event);
+  let isAction = false;
+  try {
+    isAction = event.httpMethod === 'POST' && Boolean(JSON.parse(event.body || '{}').action);
+  } catch {
+    /* corpo inválido — tratado adiante */
+  }
+  const unauthorized = await requireAuth(event, isAction ? undefined : 'presenca');
   if (unauthorized) return unauthorized;
 
   try {

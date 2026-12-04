@@ -4,7 +4,7 @@ import { sql, ensureTables, jsonResponse, parseRequest, requireAuth, todayBR, ne
 export const handler: Handler = async (event) => {
   if (event.httpMethod === 'OPTIONS') return jsonResponse({});
 
-  const unauthorized = requireAuth(event);
+  const unauthorized = await requireAuth(event, ['alunos', 'financeiro']);
   if (unauthorized) return unauthorized;
 
   try {

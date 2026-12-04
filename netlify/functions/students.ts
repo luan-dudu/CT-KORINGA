@@ -1,11 +1,16 @@
 import type { Handler } from '@netlify/functions';
-import { sql, ensureTables, jsonResponse, parseRequest, requireAuth } from './db';
+import { sql, ensureTables, jsonResponse, parseRequest, requireAuth, can } from './db';
 
 export const handler: Handler = async (event) => {
   // Preflight CORS
   if (event.httpMethod === 'OPTIONS') return jsonResponse({});
 
-  const unauthorized = requireAuth(event);
+  const isRead = event.httpMethod === 'GET';
+  const wantsContract = isRead && event.queryStringParameters?.contrato === '1';
+  const unauthorized = await requireAuth(
+    event,
+    isRead && !wantsContract ? ['alunos', 'presenca', 'loja', 'financeiro', 'dashboard'] : 'alunos',
+  );
   if (unauthorized) return unauthorized;
 
   try {
@@ -44,6 +49,27 @@ export const handler: Handler = async (event) => {
         FROM students
         ORDER BY nome ASC
       `;
+      // Sem acesso a "Alunos & Cobrança": só o necessário para presença/loja
+      if (!can('alunos', 'financeiro')) {
+        return jsonResponse(
+          rows.map((r) => ({
+            id: r.id,
+            nome: r.nome,
+            telefone: '',
+            dataCadastro: r.dataCadastro,
+            plano: r.plano,
+            valorMensalidade: 0,
+            diaVencimento: r.diaVencimento,
+            dataUltimoPagamento: null,
+            status: r.status,
+            modalidades: r.modalidades,
+            foto: r.foto,
+            temContrato: false,
+            consentimentoFacial: r.consentimentoFacial,
+            contratoNome: null,
+          })),
+        );
+      }
       return jsonResponse(rows);
     }
 

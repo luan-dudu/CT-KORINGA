@@ -4,7 +4,7 @@ import { sql, ensureTables, jsonResponse, parseRequest, requireAuth } from './db
 export const handler: Handler = async (event) => {
   if (event.httpMethod === 'OPTIONS') return jsonResponse({});
 
-  const unauthorized = requireAuth(event);
+  const unauthorized = await requireAuth(event, 'telegram');
   if (unauthorized) return unauthorized;
 
   try {

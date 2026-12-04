@@ -282,3 +282,58 @@ export const claimTelegramNotify = async (): Promise<boolean> => {
 export const releaseTelegramNotify = async (): Promise<void> => {
   await apiFetch('settings', { method: 'POST', body: JSON.stringify({ action: 'releaseTelegramNotify' }) });
 };
+
+// ─── Usuários e perfis de acesso ───────────────────────────────────────────
+
+/** Seções do painel que um perfil pode acessar */
+export type Permission =
+  | 'dashboard'
+  | 'alunos'
+  | 'presenca'
+  | 'loja'
+  | 'financeiro'
+  | 'instagram'
+  | 'telegram'
+  | 'usuarios';
+
+export interface Me {
+  nome: string;
+  email: string;
+  kind: 'master' | 'admin' | 'demo' | 'user';
+  userId: string | null;
+  roleId: string;
+  roleName: string;
+  permissions: Permission[];
+}
+
+export interface PanelUser {
+  id: string;
+  nome: string;
+  email: string;
+  roleId: string;
+  ativo: boolean;
+  lastLoginAt: string | null;
+  createdAt: string;
+}
+
+export interface PanelRole {
+  id: string;
+  nome: string;
+  permissions: Permission[];
+  sistema: boolean;
+  usuarios: number;
+}
+
+export const getMe = (): Promise<Me> => apiFetch<Me>('users?me=1');
+
+export const getUsersAndRoles = (): Promise<{ users: PanelUser[]; roles: PanelRole[]; permissions: Permission[] }> =>
+  apiFetch('users');
+
+const usersAction = (body: Record<string, unknown>) =>
+  apiFetch<{ success: boolean; id?: string }>('users', { method: 'POST', body: JSON.stringify(body) });
+
+export const savePanelUser = (user: Partial<PanelUser> & { password?: string }) => usersAction({ action: 'saveUser', user });
+export const deletePanelUser = (id: string) => usersAction({ action: 'deleteUser', id });
+export const savePanelRole = (role: { id?: string; nome: string; permissions: Permission[] }) =>
+  usersAction({ action: 'saveRole', role });
+export const deletePanelRole = (id: string) => usersAction({ action: 'deleteRole', id });

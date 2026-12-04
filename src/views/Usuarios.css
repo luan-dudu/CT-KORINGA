@@ -1,0 +1,40 @@
+.usr-section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+.usr-section-head h3 { margin: 0; }
+.usr-list { display: flex; flex-direction: column; gap: 10px; }
+.usr-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  padding: 12px 14px; border: 1px solid var(--border-color); border-radius: 12px; background: rgba(255,255,255,0.02);
+}
+.usr-row > div:first-child { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.usr-row strong { overflow-wrap: anywhere; }
+.usr-row.inactive { opacity: 0.55; }
+.usr-row-fixed { border-style: dashed; }
+.usr-meta { display: block; font-size: 0.8rem; color: var(--text-muted); overflow-wrap: anywhere; }
+.usr-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.usr-role-tag {
+  padding: 4px 10px; border-radius: 999px; font-size: 0.75rem; font-weight: 700;
+  background: rgba(0, 242, 254, 0.1); color: var(--accent-cyan); border: 1px solid rgba(0, 242, 254, 0.3);
+}
+.usr-role-tag.master { background: rgba(255, 184, 48, 0.12); color: #ffd27a; border-color: rgba(255, 184, 48, 0.4); }
+.usr-role-tag.professor { background: rgba(140, 198, 62, 0.12); color: #b6e94a; border-color: rgba(140, 198, 62, 0.35); }
+.usr-roles { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+.usr-role-card { border: 1px solid var(--border-color); border-radius: 14px; padding: 14px; background: rgba(255,255,255,0.02); min-width: 0; }
+.usr-role-card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.usr-preview { border-radius: 10px; background: rgba(0,0,0,0.25); padding: 10px 12px; margin-top: 12px; }
+.usr-preview-title { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 1px; color: var(--text-muted); margin-bottom: 6px; }
+.usr-preview ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 0.86rem; }
+.usr-preview li.on { color: var(--text-main); }
+.usr-preview li.off { color: var(--text-muted); text-decoration: line-through; opacity: 0.7; }
+.usr-preview li.off span { text-decoration: none; display: inline-block; font-size: 0.7rem; margin-left: 6px; padding: 1px 6px; border-radius: 6px; background: rgba(255, 71, 126, 0.12); color: var(--accent-danger); }
+.usr-perms { display: flex; flex-direction: column; gap: 8px; }
+.usr-perm {
+  display: flex; gap: 12px; align-items: flex-start; padding: 10px 12px; cursor: pointer;
+  border: 1px solid var(--border-color); border-radius: 10px; transition: var(--transition-smooth);
+}
+.usr-perm.checked { border-color: rgba(0, 242, 254, 0.45); background: rgba(0, 242, 254, 0.06); }
+.usr-perm.locked { cursor: default; opacity: 0.6; }
+.usr-perm input { margin-top: 3px; width: 18px; height: 18px; accent-color: var(--accent-cyan); flex-shrink: 0; }
+.usr-perm span:last-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.usr-perm small { color: var(--text-muted); font-size: 0.78rem; }
+.usr-check { display: flex; align-items: center; gap: 10px; cursor: pointer; font-size: 0.9rem; }
+.usr-check input { width: 18px; height: 18px; accent-color: var(--accent-cyan); }

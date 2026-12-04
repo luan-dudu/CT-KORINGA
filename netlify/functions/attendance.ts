@@ -31,7 +31,10 @@ async function checkIn(studentId: string, data: string, aula: string | null, met
 export const handler: Handler = async (event) => {
   if (event.httpMethod === 'OPTIONS') return jsonResponse({});
 
-  const unauthorized = requireAuth(event);
+  const unauthorized = await requireAuth(
+    event,
+    event.httpMethod === 'GET' ? ['presenca', 'dashboard', 'alunos'] : ['presenca', 'dashboard'],
+  );
   if (unauthorized) return unauthorized;
 
   try {
