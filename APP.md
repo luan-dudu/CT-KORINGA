@@ -144,6 +144,10 @@ Login de demonstração para os revisores: **demo@koringa.co**. A senha está na
 ---
 
 ## Pendências antes da publicação
+0. **Versão 1.1.0 (usuários e perfis) aguardando publicação.** O deploy do commit 5426e74 foi pulado porque os créditos do plano gratuito do Netlify acabaram.
+   - Quando os créditos renovarem (ou o plano for trocado), refaça o deploy em app.netlify.com → Deploys → *Trigger deploy*.
+   - Depois envie o app 1.1.0 pelo Firebase App Distribution (comando acima). O APK já está em `E:\Developer\CT-Koringa-1.1.0.apk`.
+   - Não distribua o app 1.1.0 antes do deploy: a Área do CT dele depende do novo `/api/users`.
 1. **Contas** Google Play e Apple Developer: ver tabela acima.
 3. **Notificações push** (recomendado, ajuda na aprovação da Apple): exigem um projeto Firebase (Google) e uma chave APNs (Apple), que só existem depois das contas criadas.
 4. **Prints e ícone 512×512** para a ficha da Play Store: o ícone está em `assets/icon-only.png`.
