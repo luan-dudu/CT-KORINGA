@@ -92,6 +92,6 @@ export const initNative = async (): Promise<void> => {
 
   // Esconde a tela de abertura depois que o React desenhou a primeira tela
   requestAnimationFrame(() => {
-    setTimeout(() => void SplashScreen.hide({ fadeOutDuration: 250 }), 150);
+    setTimeout(() => void SplashScreen.hide(), 150);
   });
 };
