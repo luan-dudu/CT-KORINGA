@@ -18,10 +18,13 @@ if (!env.ANDROID_HOME && existsSync(join(base, 'Sdk'))) env.ANDROID_HOME = join(
 console.log('> build web + sync');
 execSync('npx vite build && npx cap sync android', { stdio: 'inherit', env });
 
-const gradlew = process.platform === 'win32' ? 'gradlew.bat' : './gradlew';
 const task = mode === 'release' ? 'bundleRelease' : 'assembleDebug';
 console.log(`> gradle ${task}`);
-const r = spawnSync(gradlew, [task], { cwd: 'android', stdio: 'inherit', env, shell: process.platform === 'win32' });
+const r =
+  process.platform === 'win32'
+    ? spawnSync('cmd.exe', ['/d', '/c', join(process.cwd(), 'android', 'gradlew.bat'), task], { cwd: 'android', stdio: 'inherit', env })
+    : spawnSync('./gradlew', [task], { cwd: 'android', stdio: 'inherit', env });
+if (r.error) console.error(r.error);
 if (r.status !== 0) process.exit(r.status ?? 1);
 
 console.log(
