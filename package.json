@@ -11,6 +11,7 @@
     "app:sync": "vite build && cap sync",
     "android:apk": "node scripts/android.mjs apk",
     "android:release": "node scripts/android.mjs release",
+    "android:store": "node scripts/android.mjs store",
     "android:open": "cap open android",
     "ios:open": "cap open ios"
   },

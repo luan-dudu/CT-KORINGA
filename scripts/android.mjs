@@ -1,11 +1,12 @@
-// Gera o app Android: node scripts/android.mjs apk|release
+// Gera o app Android: node scripts/android.mjs apk|release|store
+//   apk = teste (debug) · release = AAB da Play Store · store = APK assinado (Galaxy Store e outras lojas)
 // Encontra o Java 21 e o Android SDK instalados em ~/Android (ou usa JAVA_HOME/ANDROID_HOME).
 import { execSync, spawnSync } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-const mode = process.argv[2] === 'release' ? 'release' : 'apk';
+const mode = ['release', 'store'].includes(process.argv[2]) ? process.argv[2] : 'apk';
 const base = join(homedir(), 'Android');
 const env = { ...process.env };
 
@@ -18,7 +19,7 @@ if (!env.ANDROID_HOME && existsSync(join(base, 'Sdk'))) env.ANDROID_HOME = join(
 console.log('> build web + sync');
 execSync('npx vite build && npx cap sync android', { stdio: 'inherit', env });
 
-const task = mode === 'release' ? 'bundleRelease' : 'assembleDebug';
+const task = { release: 'bundleRelease', store: 'assembleRelease', apk: 'assembleDebug' }[mode];
 console.log(`> gradle ${task}`);
 const r =
   process.platform === 'win32'
@@ -27,8 +28,10 @@ const r =
 if (r.error) console.error(r.error);
 if (r.status !== 0) process.exit(r.status ?? 1);
 
-console.log(
-  mode === 'release'
-    ? '\n✅ AAB: android/app/build/outputs/bundle/release/app-release.aab'
-    : '\n✅ APK: android/app/build/outputs/apk/debug/app-debug.apk',
-);
+const outputs = {
+  release: 'AAB: android/app/build/outputs/bundle/release/app-release.aab',
+  store: 'APK de loja: android/app/build/outputs/apk/release/app-release.apk',
+  apk: 'APK: android/app/build/outputs/apk/debug/app-debug.apk',
+};
+console.log(`
+✅ ${outputs[mode]}`);
